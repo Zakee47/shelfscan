@@ -1,0 +1,12 @@
+{"id":"previous-A1-1","bay":"A1-1","t":950,"state":"ok","x":-2.8,"z":-3.1500000000000004,"height":2.15,"path":"/evidence/previous-A1-1.svg"}
+{"id":"previous-A1-2","bay":"A1-2","t":1900,"state":"ok","x":-2.8,"z":-1.05,"height":2.15,"path":"/evidence/previous-A1-2.svg"}
+{"id":"previous-A1-3","bay":"A1-3","t":2850,"state":"ok","x":-2.8,"z":1.05,"height":2.15,"path":"/evidence/previous-A1-3.svg"}
+{"id":"previous-A1-4","bay":"A1-4","t":3800,"state":"gap","x":-2.8,"z":3.1500000000000004,"height":2.15,"path":"/evidence/previous-A1-4.svg"}
+{"id":"previous-A2-4","bay":"A2-4","t":4750,"state":"ok","x":1.2,"z":3.1500000000000004,"height":2.15,"path":"/evidence/previous-A2-4.svg"}
+{"id":"previous-A2-3","bay":"A2-3","t":5700,"state":"ok","x":1.2,"z":1.05,"height":2.15,"path":"/evidence/previous-A2-3.svg"}
+{"id":"previous-A2-2","bay":"A2-2","t":6650,"state":"ok","x":1.2,"z":-1.05,"height":2.15,"path":"/evidence/previous-A2-2.svg"}
+{"id":"previous-A2-1","bay":"A2-1","t":7600,"state":"ok","x":1.2,"z":-3.1500000000000004,"height":2.15,"path":"/evidence/previous-A2-1.svg"}
+{"id":"previous-A3-1","bay":"A3-1","t":8550,"state":"ok","x":5.2,"z":-3.1500000000000004,"height":2.15,"path":"/evidence/previous-A3-1.svg"}
+{"id":"previous-A3-2","bay":"A3-2","t":9500,"state":"ok","x":5.2,"z":-1.05,"height":2.15,"path":"/evidence/previous-A3-2.svg"}
+{"id":"previous-A3-3","bay":"A3-3","t":10450,"state":"ok","x":5.2,"z":1.05,"height":2.15,"path":"/evidence/previous-A3-3.svg"}
+{"id":"previous-A3-4","bay":"A3-4","t":11400,"state":"misplaced","x":5.2,"z":3.1500000000000004,"height":2.15,"path":"/evidence/previous-A3-4.svg"}

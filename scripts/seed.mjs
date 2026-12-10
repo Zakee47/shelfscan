@@ -1,0 +1,26 @@
+import { readFile } from 'node:fs/promises';
+import { createClient } from '@supabase/supabase-js';
+
+const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+if (!url || !key) throw new Error('Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in your local environment');
+const client = createClient(url, key, { auth: { persistSession: false } });
+const read = file => readFile(new URL(file, import.meta.url), 'utf8');
+const data = JSON.parse(await read('../src/store.json'));
+const store_id = 'market07';
+async function put(table, rows) {
+  const { error } = await client.from(table).upsert(rows);
+  if (error) throw new Error(`${table}: ${error.message}`);
+}
+await put('stores', [{ id: store_id, name: data.name }]);
+await put('bays', data.bays.map(bay => ({
+  store_id, id: bay.id, product: bay.product, x: bay.x, z: bay.z, shelf_height: bay.height, aisle_width: bay.aisleWidth,
+})));
+for (const [scan_id, label] of [['previous', 'Last night'], ['current', 'Tonight']]) {
+  await put('scans', [{ id: scan_id, store_id, label, source: 'synthetic' }]);
+  const frames = (await read(`../public/${scan_id}.jsonl`)).trim().split('\n').map(line => JSON.parse(line));
+  await put('frames', frames.map(frame => ({
+    id: frame.id, scan_id, store_id, bay_id: frame.bay, offset_ms: frame.t, stock_state: frame.state, asset_path: frame.path,
+  })));
+}
+console.log('Seeded Market No. 07, its bays, and both scan replays.');
