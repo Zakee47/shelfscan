@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { bays, type Frame, type Point, type Robot, type Stock } from './model';
+import { bays, orbitPlacement, orbitRadius, type Frame, type Point, type RealFrame, type Robot, type Stock } from './model';
 
 const palette = { ok: 0x55e4bd, gap: 0xffc570, misplaced: 0xff829b };
 const vec = ({ x, z, height }: Point) => new THREE.Vector3(x, height, z);
@@ -18,6 +18,8 @@ export class TwinScene {
   private cart = new THREE.Group();
   private parcel: THREE.Mesh;
   private line?: THREE.Line;
+  private footage = new THREE.Group();
+  private textures = new THREE.TextureLoader();
 
   constructor(private host: HTMLElement, onBay: (id: string) => void) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -96,7 +98,7 @@ export class TwinScene {
     this.box(this.cart, new THREE.Vector3(0, .58, -.22), [.44, .54, .09], 0x91aab2);
     for (const x of [-.27, .27]) for (const z of [-.24, .24]) this.box(this.cart, new THREE.Vector3(x, .15, z), [.17, .25, .2], 0x18262f);
     this.parcel = this.box(this.scene, new THREE.Vector3(), [.33, .28, .24], 0xffcd7e);
-    this.scene.add(this.drone, this.humanoid, this.cart);
+    this.scene.add(this.drone, this.humanoid, this.cart, this.footage);
     this.setDrone();
     this.setRobot();
     this.setPlacement();
@@ -146,6 +148,7 @@ export class TwinScene {
       const label = this.shelves.get(bay.id)!.label;
       label.style.transform = `translate(${(p.x + 1) * this.host.clientWidth / 2}px,${(1 - p.y) * this.host.clientHeight / 2}px) translate(-50%, -50%)`;
     }
+    for (const shot of this.footage.children) if (shot instanceof THREE.Mesh) shot.quaternion.copy(this.camera.quaternion);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -187,6 +190,36 @@ export class TwinScene {
     this.humanoid.visible = robot === 'humanoid';
     this.cart.visible = robot === 'cart';
     if (position && robot) (robot === 'humanoid' ? this.humanoid : this.cart).position.copy(vec(position));
+  }
+
+  // Real Neo 2 frames hung on a ring around the store, in the order they were filmed.
+  setFootage(frames: RealFrame[], active = -1) {
+    this.footage.traverse(child => {
+      if (!(child instanceof THREE.Mesh || child instanceof THREE.Line)) return;
+      child.geometry.dispose();
+      const material = child.material as THREE.MeshBasicMaterial;
+      material.map?.dispose();
+      material.dispose();
+    });
+    this.footage.clear();
+    if (!frames.length) return;
+    const ring = Array.from({ length: 65 }, (_, i) => {
+      const { x, z } = orbitPlacement(i, 64, orbitRadius - .25);
+      return new THREE.Vector3(x, 2.6, z);
+    });
+    this.footage.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ring), new THREE.LineBasicMaterial({ color: 0x7cb8ff, transparent: true, opacity: .6 })));
+    frames.forEach((frame, i) => {
+      const { x, z } = orbitPlacement(i, frames.length);
+      const material = new THREE.MeshBasicMaterial({ map: this.textures.load(frame.url), side: THREE.DoubleSide });
+      material.map!.colorSpace = THREE.SRGBColorSpace;
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.07), material);
+      plane.position.set(x, i === active ? 3.35 : 3, z);
+      plane.scale.setScalar(i === active ? 1.35 : 1);
+      const border = new THREE.Mesh(new THREE.PlaneGeometry(2.02, 1.19), new THREE.MeshBasicMaterial({ color: i === active ? 0xffffff : 0x7cb8ff, side: THREE.DoubleSide }));
+      border.position.z = -.01;
+      plane.add(border);
+      this.footage.add(plane);
+    });
   }
 
   setPlacement(bay?: typeof bays[number]) {

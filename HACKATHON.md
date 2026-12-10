@@ -11,4 +11,4 @@
 
 **Supabase role:** anonymous demo login, relational scans and run history, Realtime phone-to-screen commands, and Storage for opt-in PNG evidence.
 
-**What is real today:** the interactive twin, replay, nightly diff, deterministic scoring, and optional screen capture. The supplied geometry, stock observations, and drone trajectory are synthetic. Live capture attaches evidence but does not generate a model. Live reconstruction and real robot execution remain future work.
+**What is real today:** the interactive twin, replay, nightly diff, deterministic scoring, and real DJI Neo 2 footage: a human-flown loop recorded over USB (or uploaded) is sampled into frames placed around the twin and labelled REAL. The supplied geometry, stock observations, and drone trajectory are synthetic. Real footage is attached as visual evidence; it does not generate a model or change stock states. Live reconstruction and real robot execution remain future work.

@@ -1,8 +1,9 @@
 import store from './store.json';
 import {
   bays, changedBays, labels, parseReplay, pointOnPath, robotPath, robots, startPoint, states, stepDuration, verdict,
-  type Frame, type Job, type Night, type Robot, type Step,
+  type Frame, type Job, type Night, type RealFrame, type Robot, type Step,
 } from './model';
+import { loadImage, loadReal, sampleClip, saveReal, snapshot } from './footage';
 import { connectSession, type Session } from './session';
 import './style.css';
 
@@ -33,7 +34,7 @@ $('app').innerHTML = controller ? `${header}
   </main>` : `${header}
   <main class="dashboard">
     <div class="intro"><div><div class="eyebrow"><i></i> SUPERMARKET WORLD MODEL / SITE 07</div><h1>${store.name}<span>.</span></h1>
-      <p class="subtitle">Drone scan replay, shelf changes and evidence-linked robot trials.</p></div><span class="tag sim-tag">◈ &nbsp; SIMULATION DATA</span></div>
+      <p class="subtitle">Drone scan replay, shelf changes and evidence-linked robot trials.</p></div><div class="intro-tags"><span id="real-tag" class="tag real-tag" hidden></span><span class="tag sim-tag">◈ &nbsp; SIMULATED SHELF DATA</span></div></div>
     <div class="stats" aria-label="Scan summary">
       <div><small>01 / COVERAGE</small><strong id="coverage">—</strong><span>Bays observed</span></div>
       <div><small>02 / STOCK</small><strong id="gaps" class="amber">—</strong><span>Shelf gaps</span></div>
@@ -51,19 +52,35 @@ $('app').innerHTML = controller ? `${header}
       <aside class="panel evidence">
         <div class="panel-heading"><div><div class="eyebrow">OBSERVATION / FRAME</div><h2>Scan evidence</h2></div><span id="bay-state" class="tag"></span></div>
         <div class="evidence-body">
-          <img id="frame" alt="" width="620" height="350"/>
-          <div class="evidence-meta"><div><strong id="bay-title"></strong><span id="bay-meta"></span></div><a id="frame-link" class="outline" target="_blank" rel="noopener">Open ↗</a></div>
+          <div class="frame-wrap"><img id="frame" alt="" width="620" height="350"/><span id="evidence-badge" class="badge"></span></div>
+          <div class="evidence-meta"><div><strong id="bay-title"></strong><span id="bay-meta"></span></div><div class="meta-actions"><button id="evidence-toggle" class="outline" hidden></button><a id="frame-link" class="outline" target="_blank" rel="noopener">Open ↗</a></div></div>
           <div class="change-card"><span class="eyebrow">NIGHTLY RESCAN</span><p id="bay-diff"></p><div id="changed-bays"></div></div>
         </div>
       </aside>
     </div>
+    <section class="panel footage">
+      <div class="panel-heading"><div><div class="eyebrow">REAL CAPTURE / DJI NEO 2</div><h2>Drone footage</h2></div><span id="neo-link" class="tag">Checking USB phone…</span></div>
+      <div class="footage-body">
+        <div class="player"><video id="clip" controls muted playsinline hidden></video><img id="still" alt="Live frame from the phone" hidden/>
+          <span class="badge real">REAL · DJI NEO 2</span><p id="clip-empty">No real footage yet. Fly a slow loop around the room, record it, then load the clip here.</p></div>
+        <div class="footage-side">
+          <label id="clips-label" hidden>Recorded on this laptop<select id="clips"><option value="">Choose a recording…</option></select></label>
+          <label class="outline file">⬆ Upload clip or photo<input id="upload" type="file" accept="video/*,image/*"/></label>
+          <button id="grab" class="outline" disabled>◉ Grab live frame (USB)</button>
+          <button id="attach" class="primary" disabled>Attach frame to bay</button>
+          <button id="clear-real" class="outline">Clear real footage</button>
+          <p class="footnote">View-only. Shelfscan reads the phone screen; it never sends taps or flight commands. You fly the drone.</p>
+        </div>
+      </div>
+      <div id="filmstrip" class="filmstrip"></div>
+    </section>
     <section class="panel rollout">
       <div class="panel-heading"><div><div class="eyebrow">WORLD MODEL / TASK RUNNER</div><h2>Robot rollout</h2></div><span id="run-state" class="tag">READY</span></div>
       <div class="rollout-controls">${selectMarkup}<button id="run" class="primary">▶ Run task</button></div>
       <div id="steps" class="steps"><p>Compare two robots on the same restock task. Each verdict points to the observation used by the model.</p></div>
     </section>
     <p id="status" class="status" role="status"></p>
-    <footer><span>SHELFSCAN / MARKET NO. 07</span><span>Seeded geometry and synthetic imagery · Not a flight or safety assessment</span></footer>
+    <footer><span>SHELFSCAN / MARKET NO. 07</span><span>Seeded geometry and synthetic shelf imagery · Drone footage marked REAL · Not a flight or safety assessment</span></footer>
   </main>`;
 
 let night: Night = 'current';
@@ -79,6 +96,10 @@ let running = false;
 let frames: Record<Night, Frame[]>;
 let steps: Step[] = [];
 let captured: Map<string, string> = new Map();
+let real = loadReal();
+let showSimulated = false;
+let activeShot = -1;
+let pictureFrom: 'clip' | 'still' | undefined;
 
 function showStatus(message: string) { $('status').textContent = message; }
 function observeFrame() { return frames[night].find(frame => frame.bay === selected)!; }
@@ -96,15 +117,23 @@ function renderEvidence() {
   const comparison = frames.previous.find(f => f.bay === selected)!;
   const latest = frames.current.find(f => f.bay === selected)!;
   const changed = changeSet();
-  const path = captured.get(frame.id) ?? frame.path;
+  const realPath = real.bays[selected]?.url ?? captured.get(frame.id);
+  const isReal = !!realPath && !showSimulated;
+  const path = isReal ? realPath : frame.path;
   $('bay-state').textContent = states[frame.state];
   $('bay-state').className = `tag ${frame.state}`;
   const image = $<HTMLImageElement>('frame');
   if (image.getAttribute('src') !== path) image.src = path;
-  image.alt = `${captured.has(frame.id) ? 'Supplemental capture' : 'Synthetic scan'} · ${bay.id} · ${bay.product}`;
+  image.alt = `${isReal ? 'Real DJI Neo 2 frame' : 'Simulated scan'} · ${bay.id} · ${bay.product}`;
+  $('evidence-badge').textContent = isReal ? 'REAL · DJI NEO 2' : 'SIMULATED';
+  $('evidence-badge').className = `badge ${isReal ? 'real' : 'sim'}`;
+  const toggle = $<HTMLButtonElement>('evidence-toggle');
+  toggle.hidden = !realPath;
+  toggle.textContent = isReal ? 'Show simulated' : 'Show real';
   $<HTMLAnchorElement>('frame-link').href = path;
   $('bay-title').textContent = `${bay.id} / ${bay.product}`;
-  $('bay-meta').textContent = captured.has(frame.id) ? 'Supplemental capture · verdicts use seeded observations' : `${labels[night]} · T+${(frame.t / 1000).toFixed(2)}s · target ${bay.height.toFixed(2)} m`;
+  $('bay-meta').textContent = isReal ? `Real frame (${real.bays[selected]?.source ?? 'ADB capture'}) · stock state and verdicts still simulated` : `Simulated · ${labels[night]} · T+${(frame.t / 1000).toFixed(2)}s · target ${bay.height.toFixed(2)} m`;
+  $('attach').textContent = `Attach frame to ${selected}`;
   $('bay-diff').textContent = changed.has(selected) ? `${states[comparison.state]} → ${states[latest.state]}` : 'No stock-state change at this bay.';
   $('changed-bays').innerHTML = [...changed].map(id => `<button class="bay ${id === selected ? 'active' : ''}" data-bay="${id}">${id}</button>`).join('');
   $('coverage').textContent = `${frames[night].length} / ${bays.length}`;
@@ -112,7 +141,8 @@ function renderEvidence() {
   $('changes').textContent = String(changed.size).padStart(2, '0');
   $('bay-strip').innerHTML = bays.map(b => {
     const state = frames[night].find(f => f.bay === b.id)!.state;
-    return `<button class="bay ${state} ${selected === b.id ? 'active' : ''}" data-bay="${b.id}" aria-pressed="${selected === b.id}">${b.id}</button>`;
+    const hasReal = !!real.bays[b.id] || captured.has(`${night}-${b.id}`);
+    return `<button class="bay ${state} ${selected === b.id ? 'active' : ''} ${hasReal ? 'real' : ''}" data-bay="${b.id}" aria-pressed="${selected === b.id}"${hasReal ? ' title="Has a real frame"' : ''}>${b.id}</button>`;
   }).join('');
   scene?.setShelves(frames[night], selected, $<HTMLInputElement>('diff').checked, changed);
 }
@@ -131,6 +161,129 @@ function drawSteps(active: number, done: boolean) {
       <p>${completed ? step.detail : i === active ? 'Evaluating in the world model…' : 'Waiting for previous step.'}</p>
       ${completed ? `<a href="${frame.path}" target="_blank" rel="noopener">↗ Frame ${frame.bay}</a>` : ''}</div>`;
   }).join('');
+}
+
+function renderFootage() {
+  if (controller) return;
+  const tag = $('real-tag');
+  tag.hidden = !real.orbit.length && !Object.keys(real.bays).length;
+  tag.textContent = `● REAL FOOTAGE · ${real.orbit.length} FRAMES · ${Object.keys(real.bays).length} BAYS`;
+  $('filmstrip').innerHTML = real.orbit.map((shot, i) => `<button class="shot ${i === activeShot ? 'active' : ''}" data-shot="${i}">
+    <img src="${shot.url}" alt="Real frame ${i + 1}"/><span>REAL · ${shot.t.toFixed(1)} s</span></button>`).join('');
+  $('clip-empty').hidden = !!pictureFrom || !!real.orbit.length;
+  $<HTMLButtonElement>('attach').disabled = !pictureFrom && !real.orbit.length;
+  scene?.setFootage(real.orbit, activeShot);
+}
+
+function keepReal(message: string) {
+  renderFootage();
+  renderEvidence();
+  showStatus(saveReal(real) ? message : `${message} (kept in this tab only; browser storage is full)`);
+}
+
+function showPicture(kind: 'clip' | 'still') {
+  pictureFrom = kind;
+  $('clip').hidden = kind !== 'clip';
+  $('still').hidden = kind !== 'still';
+}
+
+async function useClip(src: string, name: string) {
+  const video = $<HTMLVideoElement>('clip');
+  video.src = src;
+  showPicture('clip');
+  showStatus(`Sampling ${name}…`);
+  try {
+    real.orbit = await sampleClip(video);
+    real.source = name;
+    activeShot = -1;
+    keepReal(`Loaded ${real.orbit.length} real frames from ${name} around the twin`);
+  } catch (error) { showStatus(error instanceof Error ? error.message : 'Could not read the clip'); }
+}
+
+async function useStill(url: string, name: string) {
+  const image = await loadImage(url);
+  $<HTMLImageElement>('still').src = url;
+  showPicture('still');
+  const shot: RealFrame = { t: real.orbit.length ? real.orbit.at(-1)!.t + 1 : 0, url: snapshot(image, 480) };
+  real.orbit = [...real.orbit, shot].slice(-24);
+  real.source ||= name;
+  activeShot = real.orbit.length - 1;
+  keepReal(`Added a real frame from ${name}`);
+}
+
+async function checkNeo() {
+  const link = $('neo-link');
+  try {
+    const response = await fetch('/api/neo/status');
+    if (!response.ok || !response.headers.get('content-type')?.includes('json')) throw new Error();
+    const status = await response.json() as { adb: boolean; devices: string[] };
+    link.textContent = !status.adb ? 'adb not installed' : status.devices.length ? `● USB phone ${status.devices[0]}` : 'No phone on USB';
+    link.className = `tag ${status.devices.length ? 'real-tag' : ''}`;
+    $<HTMLButtonElement>('grab').disabled = !status.devices.length;
+    const { clips } = await (await fetch('/api/neo/clips')).json() as { clips: string[] };
+    $('clips-label').hidden = false;
+    const select = $<HTMLSelectElement>('clips');
+    const chosen = select.value;
+    select.innerHTML = `<option value="">${clips.length ? 'Choose a recording…' : 'None yet (run drone/record.sh)'}</option>${clips.map(c => `<option>${c}</option>`).join('')}`;
+    select.value = clips.includes(chosen) ? chosen : '';
+  } catch {
+    link.textContent = 'USB bridge off · upload a clip';
+    link.className = 'tag';
+  }
+}
+
+function setupFootage() {
+  if (real.orbit.length) {
+    $<HTMLImageElement>('still').src = real.orbit[0].url;
+    showPicture('still');
+  }
+  renderFootage();
+  void checkNeo();
+  setInterval(() => void checkNeo(), 5000);
+  $('evidence-toggle').onclick = () => { showSimulated = !showSimulated; renderEvidence(); };
+  $<HTMLSelectElement>('clips').onchange = e => {
+    const name = (e.target as HTMLSelectElement).value;
+    if (name) void useClip(`/api/neo/clips/${encodeURIComponent(name)}`, name);
+  };
+  $<HTMLInputElement>('upload').onchange = e => {
+    const file = (e.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    void (file.type.startsWith('image/') ? useStill(url, file.name) : useClip(url, file.name))
+      .catch(() => showStatus('Could not read that file'));
+  };
+  $('grab').onclick = async () => {
+    showStatus('Grabbing the phone screen over USB…');
+    try {
+      const response = await fetch('/api/neo/frame', { cache: 'no-store' });
+      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error ?? 'Capture failed');
+      await useStill(URL.createObjectURL(await response.blob()), 'live USB frame');
+    } catch (error) { showStatus(error instanceof Error ? error.message : 'Capture failed'); }
+  };
+  $('attach').onclick = async () => {
+    try {
+      const url = pictureFrom === 'clip' ? snapshot($<HTMLVideoElement>('clip'))
+        : pictureFrom === 'still' ? snapshot($<HTMLImageElement>('still'))
+        : real.orbit[Math.max(0, activeShot)].url;
+      real.bays[selected] = { url, source: real.source || 'DJI Neo 2', at: Date.now() };
+      showSimulated = false;
+      keepReal(`Attached a real frame to ${selected}`);
+    } catch (error) { showStatus(error instanceof Error ? error.message : 'Nothing to attach'); }
+  };
+  $('clear-real').onclick = () => {
+    real = { source: '', orbit: [], bays: {} };
+    activeShot = -1;
+    keepReal('Cleared real footage');
+  };
+  $('filmstrip').onclick = e => {
+    const shot = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-shot]');
+    if (!shot) return;
+    activeShot = Number(shot.dataset.shot);
+    const video = $<HTMLVideoElement>('clip');
+    if (pictureFrom === 'clip' && video.src) video.currentTime = real.orbit[activeShot].t;
+    else { $<HTMLImageElement>('still').src = real.orbit[activeShot].url; showPicture('still'); }
+    renderFootage();
+  };
 }
 
 function scanAt(time: number) {
@@ -233,6 +386,7 @@ async function main() {
       $('scene-error').textContent = '3D needs WebGL. Select a bay below to inspect the evidence.';
     }
     renderEvidence();
+    setupFootage();
     $('reset-view').onclick = () => scene?.reset();
     $('diff').onchange = renderEvidence;
     for (const id of ['bay-strip', 'changed-bays']) $(id).onclick = e => {

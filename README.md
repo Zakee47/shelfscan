@@ -23,6 +23,20 @@ Open the dashboard at the printed URL (typically http://localhost:5173), or add 
 
 Supabase stores the two baseline scans, frame metadata, robot runs and their verdicts. Postgres Realtime delivers commands across screens; it does not send physical flight controls. Authenticated viewers share one demo room, including anonymous users; **do not upload nonpublic images or personal data**. The frame bucket is private by default but demo users can request signed links.
 
+## Real DJI Neo 2 footage (laptop + phone over USB)
+
+Real footage is always labelled **REAL · DJI NEO 2** (blue); seeded shelf data stays **SIMULATED** (amber). Shelfscan only reads the phone screen. It never sends taps or flight commands, and you fly the drone in DJI Fly.
+
+One-time setup: install `adb` and scrcpy 2.x (`brew install scrcpy android-platform-tools` or `sudo apt install scrcpy adb`), enable USB debugging on the phone, plug it in and accept the prompt. `adb devices` should list the phone as `device`.
+
+1. Start the app on the laptop: `npm ci && npm run dev`, open http://localhost:5173. The **Drone footage** panel shows `● USB phone <serial>` when the phone is found.
+2. Open DJI Fly's live camera view, then run `bash drone/record.sh`. A view-only mirror opens and records to `captures/neo-<time>.mp4`.
+3. Fly one slow loop around the room by hand, or start DJI's own Circle QuickShot yourself. Stop the recording with Ctrl+C.
+4. In **Drone footage**, choose the clip from **Recorded on this laptop**. Shelfscan samples 12 frames and hangs them on a ring around the twin in filming order.
+5. Optional: click a frame or scrub the video, select a bay, then **Attach frame to <bay>** to show that real frame as the bay's evidence. **Show simulated** switches back. Verdicts and stock states still use the simulated scan.
+
+**Fallbacks:** **Grab live frame (USB)** adds the phone's current screen without recording. **Upload clip or photo** takes any H.264 MP4 or image, such as a clip downloaded from DJI Fly. Upload also works on the hosted preview; recordings and live grabs need `npm run dev` on the laptop. Footage is stored in that browser only (**Clear real footage** removes it). The USB bridge only answers localhost; set `SHELFSCAN_NEO_LAN=1` to allow other devices and `ANDROID_SERIAL` to pick a phone.
+
 ## Optional: capture an Android frame on Zak's laptop
 
 Zak pilots normally in DJI Fly on his USB-connected phone. Where authorized, Devin Local Hands can run the **read-only** capture script on the approved laptop. The script does not send taps or flight commands; dry run is the default. Capture and upload are separate so the operator can crop or remove sensitive content first.

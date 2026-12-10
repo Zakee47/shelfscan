@@ -61,3 +61,13 @@ export function pointOnPath(path: Point[], fraction: number): Point {
   const f = position % 1;
   return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, height: a.height + (b.height - a.height) * f };
 }
+
+export type RealFrame = { t: number; url: string };
+export const orbitRadius = 7.6;
+// Frames of a hand-flown loop, spread around the store in capture order (one turn).
+export function orbitPlacement(index: number, count: number, radius = orbitRadius) {
+  const angle = Math.PI / 2 + (count ? index / count : 0) * Math.PI * 2;
+  return { x: Math.cos(angle) * radius, z: Math.sin(angle) * radius, angle };
+}
+export const sampleTimes = (duration: number, count: number) =>
+  !Number.isFinite(duration) || duration <= 0 ? [0] : Array.from({ length: count }, (_, i) => +(duration * (i + .5) / count).toFixed(2));
