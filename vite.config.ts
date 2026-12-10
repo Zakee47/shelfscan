@@ -62,7 +62,9 @@ function neoBridge(): Plugin {
             res.setHeader('Content-Type', clip.endsWith('.webm') ? 'video/webm' : 'video/mp4');
             res.setHeader('Content-Length', String(end - start + 1));
             if (req.headers.range) res.setHeader('Content-Range', `bytes ${start}-${end}/${size}`);
-            return createReadStream(file, { start, end }).on('error', () => res.destroy()).pipe(res);
+            const stream = createReadStream(file, { start, end }).on('error', () => res.destroy());
+            res.on('close', () => stream.destroy());
+            return stream.pipe(res);
           }
           return json(res, 404, { error: 'Unknown Neo bridge route' });
         } catch (error) {
