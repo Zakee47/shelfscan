@@ -1,3 +1,5 @@
+import { eventSpaceLayout } from './event-space';
+import { parseHallLayout, type HallLayout } from './layout';
 import {
   changedBays, labels, parseReplay, pointOnPath, resolveSite, robotPath, robots, rolloutEngine, states, stepDuration, verdict,
   type Frame, type Job, type Night, type Point, type RealFrame, type Robot, type Step,
@@ -51,11 +53,20 @@ $('app').innerHTML = controller ? `${header}
     <div class="workspace">
       <section class="panel twin">
         <div class="panel-heading"><div><div class="eyebrow">LIVE WORKSPACE</div><h2>Digital twin</h2></div><button id="reset-view" class="outline">↺ Reset view</button></div>
-        <div id="model"><div class="viewport-label">SITE_${site.code} <span> / </span> MODEL SPACE</div><div id="scene-error" role="status"></div>
-          <div class="legend"><span class="mint">●</span> Stocked <span class="amber">●</span> Gap <span class="rose">●</span> Misplaced</div></div>
-        <div class="model-toolbar">${nightMarkup}<label class="check"><input id="diff" type="checkbox"/> Highlight changes</label><button id="scan" class="primary">▶ Replay scan</button></div>
-        <div class="timeline"><span id="scan-tag">READY</span><input id="scrub" aria-label="Scrub drone replay" type="range" min="0" value="0"/><span id="scan-time">00.0 s</span></div>
-        <div class="bay-strip" id="bay-strip" aria-label="Select a shelf bay"></div>
+        <div id="model"><div id="viewport-label" class="viewport-label">SITE_${site.code} <span> / </span> MODEL SPACE</div><div id="scene-error" role="status"></div>
+          <div id="model-legend" class="legend"><span class="mint">●</span> Stocked <span class="amber">●</span> Gap <span class="rose">●</span> Misplaced</div></div>
+        ${isHall ? `<div class="layout-preview">
+          <button id="event-space-layout" class="primary" type="button">Preview event space</button>
+          <label class="outline">Import layout JSON<input id="import-layout" type="file" accept=".json,application/json"></label>
+          <button id="clear-layout" class="outline" type="button" hidden>Return to seeded twin</button>
+          <a class="outline" href="/event-space-plan.jpg" target="_blank" rel="noopener">View cropped plan ↗</a>
+          <p id="layout-status" class="footnote" role="status">Preview the supplied floor plan or import a layout generated from your own frames.</p>
+        </div>` : ''}
+        <div id="baseline-tools">
+          <div class="model-toolbar">${nightMarkup}<label class="check"><input id="diff" type="checkbox"/> Highlight changes</label><button id="scan" class="primary">▶ Replay scan</button></div>
+          <div class="timeline"><span id="scan-tag">READY</span><input id="scrub" aria-label="Scrub drone replay" type="range" min="0" value="0"/><span id="scan-time">00.0 s</span></div>
+          <div class="bay-strip" id="bay-strip" aria-label="Select a shelf bay"></div>
+        </div>
       </section>
       <aside class="panel evidence">
         <div class="panel-heading"><div><div class="eyebrow">OBSERVATION / FRAME</div><h2>Scan evidence</h2></div><span id="bay-state" class="tag"></span></div>
@@ -489,6 +500,7 @@ function receive(next: Job) {
       $('steps').innerHTML = '<p>Run a robot to see its evidence-linked verdict.</p>';
     }
   } else {
+    if ($('baseline-tools').hidden) showLayoutPreview();
     selectBay(next.bay);
     $<HTMLSelectElement>('robot').value = next.robot;
     const bay = bays.find(b => b.id === next.bay)!;
@@ -525,6 +537,39 @@ async function start(kind: Job['kind']) {
   catch (error) { showStatus(`Could not start: ${error instanceof Error ? error.message : 'connection error'}`); }
 }
 
+function showLayoutPreview(layout?: HallLayout, label?: string) {
+  if (!scene) throw new Error('3D preview needs WebGL.');
+  scene.showLayout(layout);
+  $('baseline-tools').hidden = $('model-legend').hidden = !!layout;
+  $('clear-layout').hidden = !layout;
+  $('viewport-label').textContent = label ?? `SITE_${site.code} / MODEL SPACE`;
+  const metres = layout && [layout.hall.width, layout.hall.depth, layout.hall.height].map(n => n.toFixed(1)).join(' × ');
+  $('layout-status').textContent = layout
+    ? `${metres} m (estimated) · ${layout.objects.length} assets. Scan evidence and robot rollouts still use the seeded twin.`
+    : 'Preview the supplied floor plan or import a layout generated from your own frames.';
+}
+
+function setupLayoutPreview() {
+  const input = $<HTMLInputElement>('import-layout');
+  const message = $('layout-status');
+  $<HTMLButtonElement>('event-space-layout').onclick = () => {
+    try { showLayoutPreview(eventSpaceLayout, 'EVENT SPACE / 91 m² FLOOR PLAN'); }
+    catch (error) { message.textContent = error instanceof Error ? error.message : 'Could not preview the floor plan.'; }
+  };
+  $('clear-layout').onclick = () => showLayoutPreview();
+  input.onchange = async () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    input.value = '';
+    try {
+      if (file.size > 1024 * 1024) throw new Error('Import a layout JSON file up to 1 MiB.');
+      showLayoutPreview(parseHallLayout(JSON.parse(await file.text())), 'IMPORTED LAYOUT / ESTIMATED FIT');
+    } catch (error) {
+      message.textContent = `Could not import layout: ${error instanceof Error ? error.message : 'Invalid file.'}`;
+    }
+  };
+}
+
 async function main() {
   const [previous, current] = await Promise.all((['previous', 'current'] as const).map(async id => {
     const response = await fetch(`/${site.scanPrefix}${id}.jsonl`);
@@ -541,6 +586,7 @@ async function main() {
       $('scene-error').textContent = '3D needs WebGL. Select a bay below to inspect the evidence.';
     }
     renderEvidence();
+    if (isHall) setupLayoutPreview();
     setupFootage();
     $<HTMLInputElement>('scrub').max = String(current.at(-1)!.t);
     $('reset-view').onclick = () => scene?.reset();

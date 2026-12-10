@@ -9,7 +9,7 @@ npm ci
 npm run dev
 ```
 
-Open the dashboard at the printed URL (typically http://localhost:5173), or open `/controller` in a second tab. Both default to the three-table **Event Hall**. Use `?site=hall` or `?site=store` on either route to choose the site explicitly. Local mode syncs tabs on the **same origin, browser and site**, not separate devices. The 3D twin uses a JSON layout; each scan is a timed JSONL replay with synthetic evidence. The model does not reconstruct geometry from images.
+Open the dashboard at the printed URL (typically http://localhost:5173), or open `/controller` in a second tab. Both default to the three-table **Event Hall**. Use `?site=hall` or `?site=store` on either route to choose the site explicitly. Local mode syncs tabs on the **same origin, browser and site**, not separate devices. The seeded 3D twin uses a JSON layout; each scan is a timed JSONL replay with synthetic evidence.
 
 1. Replay **Tonight** and scrub the timeline. Select a bay on the model or using its button.
 2. Turn on **Highlight changes**. T-02 has a new granola gap; T-03 has a misplaced tea box.
@@ -70,7 +70,21 @@ python3 drone/capture.py --bay T-02 --capture t-02.png
 python3 drone/capture.py --bay T-02 --upload t-02-reviewed.png
 ```
 
-Use `--site store --bay A3-2` for the original supermarket. The capture appears as supplemental evidence when the dashboard reloads. It does not relabel stock, replace verdict evidence, or rebuild the world model.
+Use `--site store --bay A3-2` for the original supermarket. The capture appears as supplemental evidence when the dashboard reloads. Upload does not relabel stock, replace verdict evidence, or rebuild the world model.
+
+## Preview or generate an event layout
+
+Click **Preview event space** in the Event Hall twin to see an approximate 91 m² layout traced from the supplied [event space plan](public/event-space-plan.jpg). The kitchenette and breakout area are excluded. No API key is needed for this preview.
+
+To estimate a layout from reviewed orbit frames, use a local Node.js 22.18+ shell and set `GEMINI_API_KEY`. Use up to six JPG, PNG or WebP frames (2 MiB max each) from different angles; an optional floor plan improves orientation and scale. Only include images you are authorized to send to the selected provider.
+
+```sh
+node scripts/generate-layout.mjs --floor-plan public/event-space-plan.jpg --area 91 orbit1.jpg orbit2.jpg > hall-layout.json
+```
+
+Gemini is tried first when `GEMINI_API_KEY` is set. If it fails or has no key, the script uses Devin when `DEVIN_API_KEY` is configured with session access. Use `--backend gemini` or `--backend devin` to force one provider without fallback. Devin uses its v3 API and resolves an organization-scoped key's organization automatically. For an enterprise-scoped Devin key, set `DEVIN_ORG_ID` to the target organization ID from **Settings > Devin API**. The Devin backend prints the session URL to stderr and waits up to 15 minutes for structured output.
+
+The floor plan and known area are optional for other venues. You can also pass the plan alone. On the Event Hall dashboard, choose **Import layout JSON** and select the resulting file. The model estimates placement and dimensions; it does not reconstruct a mesh or survey the room. Layouts are previews only: they do not change scan evidence, robot verdicts or the database.
 
 ## Checks and attribution
 
