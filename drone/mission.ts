@@ -62,11 +62,11 @@ export function createMission(clipDir: string, adbArgs: (...args: string[]) => s
     await sleep(waits[id] ?? buttons[id].wait, interruptible);
   }
   function startRecording(file: string) {
-    recorder = spawn('scrcpy', ['--no-control', '--no-audio', '--max-size=1280', '--max-fps=30',
+    const proc = recorder = spawn('scrcpy', ['--no-control', '--no-audio', '--max-size=1280', '--max-fps=30',
       '--window-title=Shelfscan Neo 2 (autonomous scan)', `--record=${file}`], { stdio: 'ignore' });
     return new Promise<void>((done, fail) => {
-      recorder!.once('error', () => fail(new Error('scrcpy is not installed.')));
-      setTimeout(() => recorder!.exitCode === null ? done() : fail(new Error('scrcpy stopped. Is the phone connected?')), 2500);
+      proc.once('error', () => fail(new Error('scrcpy is not installed.')));
+      setTimeout(() => proc.exitCode === null && proc.pid ? done() : fail(new Error('scrcpy stopped. Is the phone connected?')), 2500);
     });
   }
   async function stopRecording() {
