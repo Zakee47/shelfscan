@@ -1,7 +1,7 @@
 import store from './store.json';
 import {
-  bays, changedBays, labels, parseReplay, pointOnPath, robotPath, robots, startPoint, states, stepDuration, verdict,
-  type Frame, type Job, type Night, type Robot, type Step,
+  bays, changedBays, labels, parseReplay, pointOnPath, robotPath, robots, rolloutEngine, startPoint, states, stepDuration, verdict,
+  type Frame, type Job, type Night, type Point, type Robot, type Step,
 } from './model';
 import { connectSession, type Session } from './session';
 import './style.css';
@@ -58,9 +58,9 @@ $('app').innerHTML = controller ? `${header}
       </aside>
     </div>
     <section class="panel rollout">
-      <div class="panel-heading"><div><div class="eyebrow">WORLD MODEL / TASK RUNNER</div><h2>Robot rollout</h2></div><span id="run-state" class="tag">READY</span></div>
+      <div class="panel-heading"><div><div class="eyebrow">WORLD MODEL / TASK RUNNER</div><h2>Robot rollout</h2></div><div class="rollout-tags"><span class="tag sim-tag" title="${rolloutEngine}">MuJoCo sim</span><span id="run-state" class="tag">READY</span></div></div>
       <div class="rollout-controls">${selectMarkup}<button id="run" class="primary">▶ Run task</button></div>
-      <div id="steps" class="steps"><p>Compare two robots on the same restock task. Each verdict points to the observation used by the model.</p></div>
+      <div id="steps" class="steps"><p>Replay a recorded MuJoCo trial. Each verdict links to the scan observation used by the simulation.</p></div>
     </section>
     <p id="status" class="status" role="status"></p>
     <footer><span>SHELFSCAN / MARKET NO. 07</span><span>Seeded geometry and synthetic imagery · Not a flight or safety assessment</span></footer>
@@ -78,6 +78,7 @@ let selectedTime = 0;
 let running = false;
 let frames: Record<Night, Frame[]>;
 let steps: Step[] = [];
+let route: Point[] = [];
 let captured: Map<string, string> = new Map();
 
 function showStatus(message: string) { $('status').textContent = message; }
@@ -128,8 +129,12 @@ function drawSteps(active: number, done: boolean) {
     const frame = frames[runNight].find(f => f.id === step.evidence)!;
     return `<div class="step ${!completed && i === active ? 'checking' : ''}"><div class="step-top"><span>0${i + 1}</span><strong>${step.title}</strong>
       <span class="verdict ${completed ? step.result : ''}">${completed ? step.result : i === active ? 'checking' : 'pending'}</span></div>
-      <p>${completed ? step.detail : i === active ? 'Evaluating in the world model…' : 'Waiting for previous step.'}</p>
-      ${completed ? `<a href="${frame.path}" target="_blank" rel="noopener">↗ Frame ${frame.bay}</a>` : ''}</div>`;
+      <p>${completed ? step.detail : i === active ? 'Replaying MuJoCo…' : 'Waiting for previous step.'}</p>
+      ${completed ? `<div class="step-frames"><a href="${frame.path}" target="_blank" rel="noopener">
+        <img src="${frame.path}" alt="" width="384" height="216">↗ Frame ${frame.bay}</a>
+        ${step.simFrame ? `<a href="${step.simFrame}" target="_blank" rel="noopener">
+          <img src="${step.simFrame}" alt="" width="384" height="216">↗ MuJoCo frame</a>` : ''}
+      </div>` : ''}</div>`;
   }).join('');
 }
 
@@ -159,8 +164,7 @@ function tick() {
     const index = Math.min(steps.length, Math.floor(elapsed / stepDuration));
     const runBay = job.bay;
     const bay = bays.find(b => b.id === runBay)!;
-    const path = robotPath(bay);
-    scene?.setRobot(job.robot, pointOnPath(path, steps[0].result === 'fail' ? 0 : elapsed / stepDuration));
+    scene?.setRobot(job.robot, pointOnPath(route, elapsed / stepDuration));
     running = index < steps.length;
     if (!running) $<HTMLInputElement>('scrub').disabled = false;
     if (index !== stepIndex) {
@@ -197,10 +201,21 @@ function receive(next: Job) {
     selectBay(next.bay);
     $<HTMLSelectElement>('robot').value = next.robot;
     const bay = bays.find(b => b.id === next.bay)!;
-    steps = verdict(bay, observeFrame(), next.robot);
+    const frame = observeFrame();
+    steps = verdict(bay, frame, next.robot);
+    route = robotPath(frame, next.robot);
     scene?.setDrone();
-    const path = robotPath(bay);
-    scene?.setRoute(steps[0].result === 'fail' ? path.slice(0, 1) : path, true);
+    scene?.setRobot();
+    if (!steps.length || !route.length) {
+      running = false;
+      $<HTMLInputElement>('scrub').disabled = false;
+      scene?.setRoute([]);
+      $('run-state').textContent = 'UNAVAILABLE';
+      $('run-state').className = 'tag';
+      $('steps').innerHTML = '<p>No MuJoCo rollout has been recorded for this scan frame and robot.</p>';
+      return;
+    }
+    scene?.setRoute(route, true);
   }
   tick();
 }

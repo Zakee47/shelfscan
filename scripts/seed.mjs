@@ -23,4 +23,8 @@ for (const [scan_id, label] of [['previous', 'Last night'], ['current', 'Tonight
     id: frame.id, scan_id, store_id, bay_id: frame.bay, offset_ms: frame.t, stock_state: frame.state, asset_path: frame.path,
   })));
 }
-console.log('Seeded Market No. 07, its bays, and both scan replays.');
+const { rollouts } = JSON.parse(await read('../src/mujoco-rollouts.json'));
+await put('sim_steps', Object.entries(rollouts).flatMap(([frame_id, byRobot]) =>
+  Object.entries(byRobot).flatMap(([robot, { steps }]) =>
+    steps.map(({ title, detail, result }, index) => ({ frame_id, robot, position: index + 1, title, detail, result })))));
+console.log('Seeded Market No. 07, its bays, both scan replays, and MuJoCo verdicts.');
