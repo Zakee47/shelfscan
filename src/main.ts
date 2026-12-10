@@ -20,10 +20,11 @@ const selectMarkup = `
   <label>Robot<select id="robot"><option value="humanoid">Humanoid</option><option value="cart">Restock cart</option></select></label>
   <label>${site.key === 'hall' ? 'Target table' : 'Target bay'}<select id="task">${bays.map(b => `<option value="${b.id}" ${b.id === site.defaultBay ? 'selected' : ''}>${b.id} · ${b.product}</option>`).join('')}</select></label>`;
 const nightMarkup = '<label>Scan baseline<select id="night"><option value="current">Tonight</option><option value="previous">Last night</option></select></label>';
+const dashboardHref = `/?site=${site.key}`;
 const header = `
-  <header class="top"><a class="brand" href="/" aria-label="Shelfscan dashboard">${mark}</a>
+  <header class="top"><a class="brand" href="${dashboardHref}" aria-label="Shelfscan dashboard">${mark}</a>
     <div class="top-right"><span id="connection" class="connection">Connecting…</span>
-    <a class="outline" href="${controller ? '/' : '/controller'}?site=${site.key}">${controller ? '← Open dashboard' : 'Phone controller ↗'}</a></div>
+    <a class="outline" href="${controller ? dashboardHref : `/controller?site=${site.key}`}">${controller ? '← Open dashboard' : 'Phone controller ↗'}</a></div>
   </header>`;
 
 $('app').innerHTML = controller ? `${header}
