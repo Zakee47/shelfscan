@@ -315,6 +315,7 @@ function tick() {
     const path = robotPath(bay);
     scene?.setRobot(job.robot, pointOnPath(path, steps[0].result === 'fail' ? 0 : elapsed / stepDuration));
     running = index < steps.length;
+    if (!running) $<HTMLInputElement>('scrub').disabled = false;
     if (index !== stepIndex) {
       stepIndex = index;
       drawSteps(index, !running);
@@ -335,6 +336,7 @@ function receive(next: Job) {
   $<HTMLSelectElement>('night').value = night;
   frameIndex = stepIndex = -1;
   running = true;
+  $<HTMLInputElement>('scrub').disabled = next.kind === 'robot';
   scene?.setPlacement();
   if (next.kind === 'scan') {
     scene?.setRobot();
@@ -394,6 +396,7 @@ async function main() {
       if (target?.dataset.bay) selectBay(target.dataset.bay);
     };
     $('scrub').oninput = e => {
+      if (running && job?.kind === 'robot') return;
       running = false;
       cancelAnimationFrame(timelineId);
       scene?.setRobot();
@@ -412,7 +415,9 @@ async function main() {
     scene?.setPlacement();
     scene?.setDrone();
     scene?.setRoute([startPoint, ...frames[night]]);
-    $<HTMLInputElement>('scrub').value = '0';
+    const scrub = $<HTMLInputElement>('scrub');
+    scrub.value = '0';
+    scrub.disabled = false;
     $('scan-time').textContent = '00.0 s';
     $('scan-tag').textContent = 'READY';
     $('run-state').textContent = 'READY';
