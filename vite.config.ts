@@ -47,7 +47,7 @@ function neoBridge(): Plugin {
             const origin = req.headers.origin;
             if (req.method !== 'POST' || req.headers['x-shelfscan'] !== '1' || (origin && origin !== `http://${req.headers.host}`))
               return json(res, 403, { error: 'Flight commands only come from the Shelfscan page.' });
-            if (path === '/mission/start') { mission.start(); return json(res, 200, mission.status()); }
+            if (path === '/mission/start') { mission.start(((await body(req)) as { preflight?: unknown }).preflight); return json(res, 200, mission.status()); }
             if (path === '/mission/abort') { void mission.abort(); return json(res, 200, mission.status()); }
             if (path === '/mission/calibration') { mission.saveCalibration(await body(req) as Parameters<typeof mission.saveCalibration>[0]); return json(res, 200, mission.status()); }
           }

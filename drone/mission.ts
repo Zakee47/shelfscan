@@ -127,7 +127,8 @@ export function createMission(clipDir: string, adbArgs: (...args: string[]) => s
       mkdirSync(clipDir, { recursive: true });
       writeFileSync(calibrationFile, JSON.stringify({ ...saved, height, points }, null, 2));
     },
-    start() {
+    start(preflight: unknown) {
+      if (preflight !== true) throw new Error('Tick every pre-flight check first.');
       if (mission.state === 'flying' || mission.state === 'aborting') throw new Error('A scan is already flying.');
       const { points } = calibration();
       const missing = calibrateSteps.filter(id => !(id in points));

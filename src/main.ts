@@ -66,6 +66,13 @@ $('app').innerHTML = controller ? `${header}
         <div class="footage-side">
           <div class="auto"><div class="auto-head"><strong>Autonomous scan</strong><span id="auto-state" class="tag">IDLE</span></div>
             <p id="auto-step">Takes off, flies DJI's Circle QuickShot around the hall, lands, then loads the footage and runs the robot task.</p>
+            <fieldset id="preflight" class="preflight"><legend>Pre-flight check (all required)</legend>
+              <label><input type="checkbox"> Flight area roped off or netted, audience 2 m+ outside the circle</label>
+              <label><input type="checkbox"> Catcher standing by the drone, operator on ABORT / Esc</label>
+              <label><input type="checkbox"> Neo 2 in the middle, props and guards OK, battery over 50%</label>
+              <label><input type="checkbox"> DJI Fly on live view, phone unlocked, USB cable secure</label>
+              <label><input type="checkbox"> Test flight done here today; venue OK with indoor flying</label>
+            </fieldset>
             <button id="fly" class="primary" disabled>✈ Fly scan (autonomous)</button>
             <button id="abort" class="danger" disabled>■ ABORT · land now (Esc)</button>
             <div class="auto-cal"><label class="height">Height <input id="height" type="number" min="1.2" max="6" step="0.5" value="3"> m</label><button id="calibrate" class="outline" disabled>Calibrate DJI Fly</button><button id="cal-skip" class="outline" hidden>Skip</button><button id="cal-refresh" class="outline" hidden>↻ Screen</button></div>
@@ -236,7 +243,9 @@ async function missionCall(path: string, payload?: unknown) {
 
 function renderMission(phone: boolean) {
   const flying = mission?.state === 'flying' || mission?.state === 'aborting';
-  $<HTMLButtonElement>('fly').disabled = !phone || !mission || flying || !!calibrating;
+  const checks = [...document.querySelectorAll<HTMLInputElement>('#preflight input')];
+  $<HTMLButtonElement>('fly').disabled = !phone || !mission || flying || !!calibrating || !checks.every(c => c.checked);
+  checks.forEach(c => c.disabled = flying);
   $<HTMLButtonElement>('abort').disabled = !phone || !mission;
   $<HTMLButtonElement>('calibrate').disabled = !phone || !mission || flying;
   const height = $<HTMLInputElement>('height');
@@ -322,7 +331,13 @@ function setupFootage() {
   $('abort').onclick = () => void abort();
   window.addEventListener('keydown', e => { if (e.key === 'Escape' && mission) void abort(); });
   $('fly').onclick = async () => {
-    try { mission = await missionCall('/start'); renderMission(true); showStatus('Autonomous scan started'); }
+    const checks = [...document.querySelectorAll<HTMLInputElement>('#preflight input')];
+    if (!checks.every(c => c.checked)) return showStatus('Tick every pre-flight check first');
+    try {
+      mission = await missionCall('/start', { preflight: true });
+      checks.forEach(c => c.checked = false);
+      renderMission(true); showStatus('Autonomous scan started');
+    }
     catch (error) { showStatus(error instanceof Error ? error.message : 'Could not start the scan'); }
   };
   $('calibrate').onclick = async () => {
@@ -331,6 +346,7 @@ function setupFootage() {
     renderMission(true);
     await calibrationScreen().catch(error => showStatus(error.message));
   };
+  $('preflight').onchange = () => renderMission(true);
   $('height').onchange = async () => {
     try { mission = await missionCall('/calibration', { height: +$<HTMLInputElement>('height').value }); showStatus(`Scan height ${mission.calibration.height} m`); }
     catch (error) { showStatus(error instanceof Error ? error.message : 'Could not save height'); }
