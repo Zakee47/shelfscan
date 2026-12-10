@@ -3,7 +3,7 @@ import currentReplay from '../public/current.jsonl?raw';
 import previousReplay from '../public/previous.jsonl?raw';
 import hallCurrentReplay from '../public/hall-current.jsonl?raw';
 import hallPreviousReplay from '../public/hall-previous.jsonl?raw';
-import { changedBays, parseReplay, pointOnPath, resolveSite, robotPath, sites, verdict } from './model';
+import { changedBays, orbitPlacement, orbitRadius, parseReplay, pointOnPath, resolveSite, robotPath, sampleTimes, sites, verdict } from './model';
 
 const { bays } = sites.store;
 const current = parseReplay(currentReplay);
@@ -101,5 +101,18 @@ describe('event hall demo', () => {
     const tea = current.find(frame => frame.bay === 'T-03')!;
     const table = sites.hall.bays.find(bay => bay.id === tea.bay)!;
     expect(verdict(table, tea, 'humanoid').map(step => step.result)).toEqual(['pass', 'pass', 'fail', 'skipped']);
+  });
+});
+
+describe('real footage ring', () => {
+  it('spreads one loop of frames evenly around the store outside the shelves', () => {
+    const ring = Array.from({ length: 12 }, (_, i) => orbitPlacement(i, 12));
+    for (const { x, z } of ring) expect(Math.hypot(x, z)).toBeCloseTo(orbitRadius);
+    expect(Math.min(...ring.map(p => Math.hypot(p.x, p.z)))).toBeGreaterThan(Math.max(...bays.map(b => Math.hypot(b.x, b.z))));
+    expect(ring[6].angle - ring[0].angle).toBeCloseTo(Math.PI);
+  });
+  it('samples clip times inside the clip and copes with unknown durations', () => {
+    expect(sampleTimes(60, 12)).toEqual(Array.from({ length: 12 }, (_, i) => 2.5 + i * 5));
+    expect(sampleTimes(Infinity, 12)).toEqual([0]);
   });
 });

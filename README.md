@@ -35,6 +35,30 @@ The browser replays 60 checked-in MuJoCo trials (two scans × 15 targets across 
 
 Supabase stores both sites, their baseline scans, frame metadata, robot runs and verdicts. For an existing Event Hall deployment with seeded scans, [the hall MuJoCo migration](supabase/migrations/202612100005_event_hall_mujoco.sql) imports the initial hall verdicts. Rerun the seed after regenerating rollouts so future cloud runs store the verdicts the dashboard replays. Postgres Realtime delivers commands across screens on the same site; it does not send physical flight controls. Authenticated viewers can access both demo sites, including anonymous users; **do not upload nonpublic images or personal data**. The frame bucket is private by default but demo users can request signed links.
 
+## Real DJI Neo 2 footage (laptop + phone over USB)
+
+Real footage is always labelled **REAL · DJI NEO 2** (blue); seeded shelf data stays **SIMULATED** (amber). Real frames are visual evidence only; stock states and robot verdicts still come from the simulated scan.
+
+One-time setup: install `adb` and scrcpy 2.x (`brew install scrcpy android-platform-tools` or `sudo apt install scrcpy adb`), enable USB debugging on the phone, plug it in and accept the prompt. `adb devices` should list the phone as `device`. Start the app with `npm ci && npm run dev` and open http://localhost:5173. The **Drone footage** panel shows `● USB phone <serial>`.
+
+### Autonomous scan (Fly scan)
+
+DJI has no SDK for the Neo 2, so Shelfscan taps DJI Fly over adb. It takes off, starts DJI's **Circle** QuickShot around a subject in the middle of the hall, lands, and records the whole flight with scrcpy. It then hangs 12 frames around the twin and runs the robot task.
+
+1. **Calibrate once, with the drone on the ground.** Click **Calibrate DJI Fly**. For each button listed (take off, hold-to-take-off, left stick centre and fully up, gimbal tilt drag start and end, QuickShots, Circle, subject, GO, stop, land, hold-to-land), open DJI Fly by hand so that button is visible, then press **↻ Screen** and click the button in the picture. Use **Skip** for any step your DJI Fly version doesn't need. Calibration only reads the screen and is saved to `captures/neo-calibration.json`. Waits can be tuned there under `"waits"` in seconds; `go` is how long the Circle shot takes (default 40). **Height** (default 3 m, which keeps the whole table layout in frame) sets how long the left stick is held up after take-off, at `"climbRate"` m/s (default 1; check it on the test flight). Tilt the gimbal down so the layout fills the frame, and use the smallest Circle radius.
+2. Put the Neo 2 in the middle of the cleared area with DJI Fly on the live view. Tick all five **Pre-flight check** boxes (Fly scan stays disabled until you do, and they reset after each flight), then press **✈ Fly scan**.
+3. **ABORT** (or the Esc key on the dashboard) stops the QuickShot and lands. If a tap fails, Shelfscan also lands.
+
+Safety, with an audience: rope off the circle plus about 2 m, or fly in a net cage. Keep one person next to the drone and one on Esc. Use the smallest Circle radius at low height, and do a full test flight before people arrive. If the USB cable comes out, Shelfscan can't land the drone; use DJI Fly on the phone.
+
+### By hand, or from a recorded clip
+
+- `bash drone/record.sh` opens a view-only mirror (`--no-control`) and records to `captures/neo-<time>.mp4` while you fly. Pick the clip from **Recorded on this laptop** when you are done.
+- **Grab live frame (USB)** adds the phone's current screen. **Upload clip or photo** takes any H.264 MP4 or image, such as a clip downloaded from DJI Fly. Upload also works on the hosted preview.
+- Click a frame, select a bay, then **Attach frame to <bay>** to make it that bay's evidence. **Show simulated** switches back.
+
+Footage is stored in that browser only (**Clear real footage** removes it). The USB bridge only answers localhost, and flight commands only come from the Shelfscan page. `SHELFSCAN_NEO_LAN=1` allows other devices; `ANDROID_SERIAL` picks a phone.
+
 ## Optional: capture an Android frame on Zak's laptop
 
 Zak pilots normally in DJI Fly on his USB-connected phone. Where authorized, Devin Local Hands can run the **read-only** capture script on the approved laptop. The script does not send taps or flight commands; dry run is the default. Capture and upload are separate so the operator can crop or remove sensitive content first.
