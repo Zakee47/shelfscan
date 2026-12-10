@@ -133,7 +133,7 @@ export function createMission(clipDir: string, adbArgs: (...args: string[]) => s
       const { points } = calibration();
       const missing = calibrateSteps.filter(id => !(id in points));
       if (missing.length) throw new Error(`Calibrate DJI Fly first (${missing.length} buttons not set).`);
-      if (!abortSteps.some(id => points[id])) throw new Error('Calibrate the Land buttons so Abort can land the drone.');
+      if (!['land', 'land-confirm'].some(id => points[id])) throw new Error('Calibrate the Land buttons so Abort can land the drone.');
       aborted = false;
       mission = { state: 'flying', step: 'Starting recording', clip: '', error: '', started: Date.now() };
       void fly();
