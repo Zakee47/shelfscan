@@ -217,6 +217,7 @@ function receive(next: Job) {
       $('steps').innerHTML = '<p>Run a robot to see its evidence-linked verdict.</p>';
     }
   } else {
+    if ($('baseline-tools').hidden) showLayoutPreview();
     selectBay(next.bay);
     $<HTMLSelectElement>('robot').value = next.robot;
     const bay = bays.find(b => b.id === next.bay)!;
@@ -253,33 +254,33 @@ async function start(kind: Job['kind']) {
   catch (error) { showStatus(`Could not start: ${error instanceof Error ? error.message : 'connection error'}`); }
 }
 
+function showLayoutPreview(layout?: HallLayout, label?: string) {
+  if (!scene) throw new Error('3D preview needs WebGL.');
+  scene.showLayout(layout);
+  $('baseline-tools').hidden = $('model-legend').hidden = !!layout;
+  $('clear-layout').hidden = !layout;
+  $('viewport-label').textContent = label ?? `SITE_${site.code} / MODEL SPACE`;
+  const metres = layout && [layout.hall.width, layout.hall.depth, layout.hall.height].map(n => n.toFixed(1)).join(' × ');
+  $('layout-status').textContent = layout
+    ? `${metres} m (estimated) · ${layout.objects.length} assets. Scan evidence and robot rollouts still use the seeded twin.`
+    : 'Preview the supplied floor plan or import a layout generated from your own frames.';
+}
+
 function setupLayoutPreview() {
   const input = $<HTMLInputElement>('import-layout');
   const message = $('layout-status');
-  const clear = $<HTMLButtonElement>('clear-layout');
-  const show = (layout?: HallLayout, label?: string) => {
-    if (!scene) throw new Error('3D preview needs WebGL.');
-    scene.showLayout(layout);
-    $('baseline-tools').hidden = $('model-legend').hidden = !!layout;
-    clear.hidden = !layout;
-    $('viewport-label').textContent = label ?? `SITE_${site.code} / MODEL SPACE`;
-    const metres = layout && [layout.hall.width, layout.hall.depth, layout.hall.height].map(n => n.toFixed(1)).join(' × ');
-    message.textContent = layout
-      ? `${metres} m (estimated) · ${layout.objects.length} assets. Scan evidence and robot rollouts still use the seeded twin.`
-      : 'Preview the supplied floor plan or import a layout generated from your own frames.';
-  };
   $<HTMLButtonElement>('event-space-layout').onclick = () => {
-    try { show(eventSpaceLayout, 'EVENT SPACE / 91 m² FLOOR PLAN'); }
+    try { showLayoutPreview(eventSpaceLayout, 'EVENT SPACE / 91 m² FLOOR PLAN'); }
     catch (error) { message.textContent = error instanceof Error ? error.message : 'Could not preview the floor plan.'; }
   };
-  clear.onclick = () => show();
+  $('clear-layout').onclick = () => showLayoutPreview();
   input.onchange = async () => {
     const file = input.files?.[0];
     if (!file) return;
     input.value = '';
     try {
       if (file.size > 1024 * 1024) throw new Error('Import a layout JSON file up to 1 MiB.');
-      show(parseHallLayout(JSON.parse(await file.text())), 'IMPORTED LAYOUT / ESTIMATED FIT');
+      showLayoutPreview(parseHallLayout(JSON.parse(await file.text())), 'IMPORTED LAYOUT / ESTIMATED FIT');
     } catch (error) {
       message.textContent = `Could not import layout: ${error instanceof Error ? error.message : 'Invalid file.'}`;
     }
