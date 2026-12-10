@@ -3,6 +3,7 @@ import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { defineConfig, type Plugin } from 'vite';
+import { createMission } from './drone/mission';
 
 const clipDir = resolve('captures');
 const clipName = /^[\w.-]+\.(mp4|mkv|webm|mov)$/i;
@@ -21,17 +22,35 @@ function json(res: ServerResponse, status: number, body: unknown) {
   res.end(JSON.stringify(body));
 }
 
-// Read-only bridge to the USB phone running DJI Fly. It never sends input or flight commands.
+function body(req: IncomingMessage) {
+  return new Promise<unknown>((done, fail) => {
+    let data = '';
+    req.on('data', chunk => { data += chunk; if (data.length > 65536) req.destroy(); });
+    req.on('end', () => { try { done(data ? JSON.parse(data) : {}); } catch (error) { fail(error); } });
+  });
+}
+
+// Bridge to the USB phone running DJI Fly: screen reads, recordings and the autonomous scan mission.
 function neoBridge(): Plugin {
   return {
     name: 'shelfscan-neo-bridge',
     configureServer(server) {
+      const mission = createMission(clipDir, adbArgs);
       server.middlewares.use('/captures', (_req: IncomingMessage, res: ServerResponse) => json(res, 404, { error: 'Recordings are served through /api/neo/clips.' }));
       server.middlewares.use('/api/neo', async (req: IncomingMessage, res: ServerResponse) => {
         if (!loopback.has(req.socket.remoteAddress ?? '') && process.env.SHELFSCAN_NEO_LAN !== '1')
           return json(res, 403, { error: 'Neo bridge only answers on this laptop (localhost).' });
         const path = (req.url ?? '/').split('?')[0];
         try {
+          if (path.startsWith('/mission')) {
+            if (req.method === 'GET') return json(res, 200, mission.status());
+            const origin = req.headers.origin;
+            if (req.method !== 'POST' || req.headers['x-shelfscan'] !== '1' || (origin && origin !== `http://${req.headers.host}`))
+              return json(res, 403, { error: 'Flight commands only come from the Shelfscan page.' });
+            if (path === '/mission/start') { mission.start(); return json(res, 200, mission.status()); }
+            if (path === '/mission/abort') { void mission.abort(); return json(res, 200, mission.status()); }
+            if (path === '/mission/calibration') { mission.saveCalibration(await body(req) as Parameters<typeof mission.saveCalibration>[0]); return json(res, 200, mission.status()); }
+          }
           if (path === '/status') {
             const out = String(await adb(['devices'], 'utf8').catch(() => ''));
             const devices = out.split('\n').slice(1).map(line => line.trim().split(/\s+/)).filter(([id, state]) => id && state === 'device').map(([id]) => id);
@@ -69,7 +88,7 @@ function neoBridge(): Plugin {
           }
           return json(res, 404, { error: 'Unknown Neo bridge route' });
         } catch (error) {
-          return json(res, 502, { error: error instanceof Error ? error.message : 'ADB failed' });
+          return json(res, path.startsWith('/mission') ? 409 : 502, { error: error instanceof Error ? error.message : 'ADB failed' });
         }
       });
     },

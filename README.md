@@ -25,17 +25,27 @@ Supabase stores the two baseline scans, frame metadata, robot runs and their ver
 
 ## Real DJI Neo 2 footage (laptop + phone over USB)
 
-Real footage is always labelled **REAL · DJI NEO 2** (blue); seeded shelf data stays **SIMULATED** (amber). Shelfscan only reads the phone screen. It never sends taps or flight commands, and you fly the drone in DJI Fly.
+Real footage is always labelled **REAL · DJI NEO 2** (blue); seeded shelf data stays **SIMULATED** (amber). Real frames are visual evidence only; stock states and robot verdicts still come from the simulated scan.
 
-One-time setup: install `adb` and scrcpy 2.x (`brew install scrcpy android-platform-tools` or `sudo apt install scrcpy adb`), enable USB debugging on the phone, plug it in and accept the prompt. `adb devices` should list the phone as `device`.
+One-time setup: install `adb` and scrcpy 2.x (`brew install scrcpy android-platform-tools` or `sudo apt install scrcpy adb`), enable USB debugging on the phone, plug it in and accept the prompt. `adb devices` should list the phone as `device`. Start the app with `npm ci && npm run dev` and open http://localhost:5173. The **Drone footage** panel shows `● USB phone <serial>`.
 
-1. Start the app on the laptop: `npm ci && npm run dev`, open http://localhost:5173. The **Drone footage** panel shows `● USB phone <serial>` when the phone is found.
-2. Open DJI Fly's live camera view, then run `bash drone/record.sh`. A view-only mirror opens and records to `captures/neo-<time>.mp4`.
-3. Fly one slow loop around the room by hand, or start DJI's own Circle QuickShot yourself. Stop the recording with Ctrl+C.
-4. In **Drone footage**, choose the clip from **Recorded on this laptop**. Shelfscan samples 12 frames and hangs them on a ring around the twin in filming order.
-5. Optional: click a frame or scrub the video, select a bay, then **Attach frame to <bay>** to show that real frame as the bay's evidence. **Show simulated** switches back. Verdicts and stock states still use the simulated scan.
+### Autonomous scan (Fly scan)
 
-**Fallbacks:** **Grab live frame (USB)** adds the phone's current screen without recording. **Upload clip or photo** takes any H.264 MP4 or image, such as a clip downloaded from DJI Fly. Upload also works on the hosted preview; recordings and live grabs need `npm run dev` on the laptop. Footage is stored in that browser only (**Clear real footage** removes it). The USB bridge only answers localhost; set `SHELFSCAN_NEO_LAN=1` to allow other devices and `ANDROID_SERIAL` to pick a phone.
+DJI has no SDK for the Neo 2, so Shelfscan taps DJI Fly over adb. It takes off, starts DJI's **Circle** QuickShot around a subject in the middle of the hall, lands, and records the whole flight with scrcpy. It then hangs 12 frames around the twin and runs the robot task.
+
+1. **Calibrate once, with the drone on the ground.** Click **Calibrate DJI Fly**. For each button listed (take off, hold-to-take-off, QuickShots, Circle, subject, GO, stop, land, hold-to-land), open DJI Fly by hand so that button is visible, then press **↻ Screen** and click the button in the picture. Use **Skip** for any step your DJI Fly version doesn't need. Calibration only reads the screen and is saved to `captures/neo-calibration.json`. Waits can be tuned there under `"waits"` in seconds; `go` is how long the Circle shot takes (default 40).
+2. Put the Neo 2 in the middle of the cleared area with DJI Fly on the live view, then press **✈ Fly scan**.
+3. **ABORT** (or the Esc key on the dashboard) stops the QuickShot and lands. If a tap fails, Shelfscan also lands.
+
+Safety, with an audience: rope off the circle plus about 2 m, or fly in a net cage. Keep one person next to the drone and one on Esc. Use the smallest Circle radius at low height, and do a full test flight before people arrive. If the USB cable comes out, Shelfscan can't land the drone; use DJI Fly on the phone.
+
+### By hand, or from a recorded clip
+
+- `bash drone/record.sh` opens a view-only mirror (`--no-control`) and records to `captures/neo-<time>.mp4` while you fly. Pick the clip from **Recorded on this laptop** when you are done.
+- **Grab live frame (USB)** adds the phone's current screen. **Upload clip or photo** takes any H.264 MP4 or image, such as a clip downloaded from DJI Fly. Upload also works on the hosted preview.
+- Click a frame, select a bay, then **Attach frame to <bay>** to make it that bay's evidence. **Show simulated** switches back.
+
+Footage is stored in that browser only (**Clear real footage** removes it). The USB bridge only answers localhost, and flight commands only come from the Shelfscan page. `SHELFSCAN_NEO_LAN=1` allows other devices; `ANDROID_SERIAL` picks a phone.
 
 ## Optional: capture an Android frame on Zak's laptop
 

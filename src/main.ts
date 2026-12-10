@@ -62,14 +62,20 @@ $('app').innerHTML = controller ? `${header}
       <div class="panel-heading"><div><div class="eyebrow">REAL CAPTURE / DJI NEO 2</div><h2>Drone footage</h2></div><span id="neo-link" class="tag">Checking USB phone…</span></div>
       <div class="footage-body">
         <div class="player"><video id="clip" controls muted playsinline hidden></video><img id="still" alt="Live frame from the phone" hidden/>
-          <span class="badge real">REAL · DJI NEO 2</span><p id="clip-empty">No real footage yet. Fly a slow loop around the room, record it, then load the clip here.</p></div>
+          <span class="badge real">REAL · DJI NEO 2</span><p id="clip-empty">No real footage yet. Press Fly scan, or record a loop of the hall and load the clip here.</p></div>
         <div class="footage-side">
+          <div class="auto"><div class="auto-head"><strong>Autonomous scan</strong><span id="auto-state" class="tag">IDLE</span></div>
+            <p id="auto-step">Takes off, flies DJI's Circle QuickShot around the hall, lands, then loads the footage and runs the robot task.</p>
+            <button id="fly" class="primary" disabled>✈ Fly scan (autonomous)</button>
+            <button id="abort" class="danger" disabled>■ ABORT · land now (Esc)</button>
+            <div class="auto-cal"><button id="calibrate" class="outline" disabled>Calibrate DJI Fly</button><button id="cal-skip" class="outline" hidden>Skip</button><button id="cal-refresh" class="outline" hidden>↻ Screen</button></div>
+          </div>
           <label id="clips-label" hidden>Recorded on this laptop<select id="clips"><option value="">Choose a recording…</option></select></label>
           <label class="outline file">⬆ Upload clip or photo<input id="upload" type="file" accept="video/*,image/*"/></label>
           <button id="grab" class="outline" disabled>◉ Grab live frame (USB)</button>
           <button id="attach" class="primary" disabled>Attach frame to bay</button>
           <button id="clear-real" class="outline">Clear real footage</button>
-          <p class="footnote">View-only. Shelfscan reads the phone screen; it never sends taps or flight commands. You fly the drone.</p>
+          <p class="footnote">Fly scan taps DJI Fly over USB; obstacle avoidance and the QuickShot are DJI's own. Keep someone ready to catch the drone. Recording a loop by hand (drone/record.sh) is view-only.</p>
         </div>
       </div>
       <div id="filmstrip" class="filmstrip"></div>
@@ -100,6 +106,14 @@ let real = loadReal();
 let showSimulated = false;
 let activeShot = -1;
 let pictureFrom: 'clip' | 'still' | undefined;
+type MissionStatus = {
+  state: 'idle' | 'flying' | 'aborting' | 'done' | 'failed'; step: string; clip: string; error: string; started: number;
+  buttons: Record<string, { label: string }>; flySteps: string[]; abortSteps: string[];
+  calibration: { points: Record<string, [number, number] | null> }; missing: string[];
+};
+let mission: MissionStatus | undefined;
+let calibrating: { ids: string[]; at: number; points: Record<string, [number, number] | null> } | undefined;
+let loadedMission = 0;
 
 function showStatus(message: string) { $('status').textContent = message; }
 function observeFrame() { return frames[night].find(frame => frame.bay === selected)!; }
@@ -211,6 +225,62 @@ async function useStill(url: string, name: string) {
   keepReal(`Added a real frame from ${name}`);
 }
 
+async function missionCall(path: string, payload?: unknown) {
+  const response = await fetch(`/api/neo/mission${path}`, path ? {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Shelfscan': '1' }, body: JSON.stringify(payload ?? {}),
+  } : { cache: 'no-store' });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error ?? 'Mission request failed');
+  return data as MissionStatus;
+}
+
+function renderMission(phone: boolean) {
+  const flying = mission?.state === 'flying' || mission?.state === 'aborting';
+  $<HTMLButtonElement>('fly').disabled = !phone || !mission || flying || !!calibrating;
+  $<HTMLButtonElement>('abort').disabled = !phone || !mission;
+  $<HTMLButtonElement>('calibrate').disabled = !phone || !mission || flying;
+  $('auto-state').textContent = calibrating ? 'CALIBRATING' : mission ? mission.state.toUpperCase() : 'OFF';
+  $('auto-state').className = `tag ${flying ? 'live' : ''}`;
+  $('cal-skip').hidden = $('cal-refresh').hidden = !calibrating;
+  if (calibrating) {
+    const id = calibrating.ids[calibrating.at];
+    $('auto-step').textContent = `${calibrating.at + 1}/${calibrating.ids.length}: open DJI Fly to show "${mission!.buttons[id].label}", press ↻ Screen, then click it in the picture. Nothing is tapped on the phone.`;
+  } else if (mission) {
+    $('auto-step').textContent = mission.error ? `${mission.step}: ${mission.error}`
+      : mission.state === 'idle' ? (mission.missing.length ? `Calibrate DJI Fly first (${mission.missing.length} buttons to set).` : 'Ready: put the Neo 2 in the middle of the hall, then Fly scan.')
+      : mission.step;
+  }
+}
+
+async function pollMission(phone: boolean) {
+  try { mission = await missionCall(''); } catch { mission = undefined; }
+  renderMission(phone);
+  if (mission?.state === 'done' && mission.clip && mission.started !== loadedMission) {
+    loadedMission = mission.started;
+    await useClip(`/api/neo/clips/${encodeURIComponent(mission.clip)}`, mission.clip);
+    $('run').click();
+  }
+}
+
+async function calibrationScreen() {
+  const response = await fetch('/api/neo/frame', { cache: 'no-store' });
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error ?? 'Could not read the phone screen');
+  $<HTMLImageElement>('still').src = URL.createObjectURL(await response.blob());
+  showPicture('still');
+}
+
+async function nextCalibration(point?: [number, number] | null) {
+  if (!calibrating) return;
+  if (point !== undefined) { calibrating.points[calibrating.ids[calibrating.at]] = point; calibrating.at++; }
+  if (calibrating.at >= calibrating.ids.length) {
+    const points = calibrating.points;
+    calibrating = undefined;
+    mission = await missionCall('/calibration', { points });
+    showStatus('Saved DJI Fly calibration');
+  }
+  renderMission(true);
+}
+
 async function checkNeo() {
   const link = $('neo-link');
   try {
@@ -220,6 +290,7 @@ async function checkNeo() {
     link.textContent = !status.adb ? 'adb not installed' : status.devices.length ? `● USB phone ${status.devices[0]}` : 'No phone on USB';
     link.className = `tag ${status.devices.length ? 'real-tag' : ''}`;
     $<HTMLButtonElement>('grab').disabled = !status.devices.length;
+    await pollMission(!!status.devices.length);
     const { clips } = await (await fetch('/api/neo/clips')).json() as { clips: string[] };
     $('clips-label').hidden = false;
     const select = $<HTMLSelectElement>('clips');
@@ -240,6 +311,30 @@ function setupFootage() {
   renderFootage();
   void checkNeo();
   setInterval(() => void checkNeo(), 5000);
+  setInterval(() => { if (mission?.state === 'flying' || mission?.state === 'aborting') void pollMission(true); }, 1000);
+  const abort = async () => {
+    showStatus('ABORT: stopping the shot and landing');
+    try { mission = await missionCall('/abort'); renderMission(true); } catch (error) { showStatus(error instanceof Error ? error.message : 'Abort failed'); }
+  };
+  $('abort').onclick = () => void abort();
+  window.addEventListener('keydown', e => { if (e.key === 'Escape' && mission) void abort(); });
+  $('fly').onclick = async () => {
+    try { mission = await missionCall('/start'); renderMission(true); showStatus('Autonomous scan started'); }
+    catch (error) { showStatus(error instanceof Error ? error.message : 'Could not start the scan'); }
+  };
+  $('calibrate').onclick = async () => {
+    if (!mission) return;
+    calibrating = { ids: [...new Set([...mission.flySteps, ...mission.abortSteps])], at: 0, points: { ...mission.calibration.points } };
+    renderMission(true);
+    await calibrationScreen().catch(error => showStatus(error.message));
+  };
+  $('cal-skip').onclick = () => void nextCalibration(null);
+  $('cal-refresh').onclick = () => void calibrationScreen().catch(error => showStatus(error.message));
+  $('still').onclick = e => {
+    if (!calibrating) return;
+    const box = (e.target as HTMLImageElement).getBoundingClientRect();
+    void nextCalibration([+((e.clientX - box.left) / box.width).toFixed(4), +((e.clientY - box.top) / box.height).toFixed(4)]);
+  };
   $('evidence-toggle').onclick = () => { showSimulated = !showSimulated; renderEvidence(); };
   $<HTMLSelectElement>('clips').onchange = e => {
     const name = (e.target as HTMLSelectElement).value;
