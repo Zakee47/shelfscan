@@ -1,5 +1,8 @@
 import store from './store.json';
 import hall from './hall.json';
+import rolloutData from './mujoco-rollouts.json';
+import robots from './robots.json';
+export { robots };
 
 export type Bay = typeof store.bays[number];
 export type SiteKey = 'hall' | 'store';
@@ -18,15 +21,14 @@ export type Robot = 'humanoid' | 'cart';
 export type Frame = {
   id: string; bay: string; t: number; state: Stock; x: number; z: number; height: number; path: string;
 };
-export type Step = { title: string; detail: string; result: 'pass' | 'fail' | 'skipped'; evidence: string };
+export type Step = { title: string; detail: string; result: 'pass' | 'fail' | 'skipped'; evidence: string; simFrame?: string };
 export type Job =
   | { id: string; kind: 'scan'; night: Night; started: number }
   | { id: string; kind: 'robot'; night: Night; started: number; bay: string; robot: Robot };
 
-export const robots = {
-  humanoid: { name: 'Humanoid', width: .65, reach: 1.9 },
-  cart: { name: 'Restock cart', width: .95, reach: 1.35 },
-} as const;
+type Rollout = { steps: Step[]; route: Point[] };
+const rollouts = rolloutData.rollouts as Record<string, Record<Robot, Rollout> | undefined>;
+export const rolloutEngine = rolloutData.engine;
 export const states = { ok: 'Stocked', gap: 'Shelf gap', misplaced: 'Misplaced' } as const;
 export const labels = { previous: 'Last night', current: 'Tonight' } as const;
 export const stepDuration = 1400;
@@ -40,7 +42,9 @@ export function changedBays(previous: Frame[], current: Frame[]) {
   return current.filter(frame => before.has(frame.bay) && before.get(frame.bay) !== frame.state);
 }
 
-export function verdict(bay: Bay, frame: Frame, robot: Robot): Step[] {
+export function verdict(bay: Bay, frame: Frame, robot: Robot, site = sites.store): Step[] {
+  if (bay.id !== frame.bay) return [];
+  if (site.key === 'store') return rollouts[frame.id]?.[robot].steps ?? [];
   const spec = robots[robot];
   const checks = [
     { title: 'Path clearance', detail: `${bay.aisleWidth.toFixed(2)} m aisle / ${spec.width.toFixed(2)} m required`, pass: bay.aisleWidth >= spec.width },
@@ -57,10 +61,13 @@ export function verdict(bay: Bay, frame: Frame, robot: Robot): Step[] {
 }
 
 export type Point = { x: number; z: number; height: number };
-export function robotPath(bay: Bay, site: Site): Point[] {
-  const x = site.key === 'hall' ? bay.x : bay.x + 1.2;
-  const z = site.key === 'hall' ? bay.z - 1.1 : bay.z;
-  return [{ ...site.startPoint, height: 0 }, { x, z: site.startPoint.z, height: 0 }, { x, z, height: 0 }];
+export function robotPath(frame: Frame, robot: Robot, site = sites.store): Point[] {
+  if (site.key === 'store') return rollouts[frame.id]?.[robot].route ?? [];
+  const bay = site.bays.find(bay => bay.id === frame.bay);
+  if (!bay) return [];
+  const origin = { ...site.startPoint, height: 0 };
+  if (bay.aisleWidth < robots[robot].width) return [origin];
+  return [origin, { x: bay.x, z: origin.z, height: 0 }, { x: bay.x, z: bay.z - 1.1, height: 0 }];
 }
 
 export function pointOnPath(path: Point[], fraction: number): Point {

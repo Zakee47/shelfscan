@@ -26,3 +26,8 @@ for (const [file, store_id, prefix] of [['store', 'market07', ''], ['hall', 'hal
   }
   console.log(`Seeded ${data.name}, its bays, and both scan replays.`);
 }
+const { rollouts } = JSON.parse(await read('../src/mujoco-rollouts.json'));
+await put('sim_steps', Object.entries(rollouts).flatMap(([frame_id, byRobot]) =>
+  Object.entries(byRobot).flatMap(([robot, { steps }]) =>
+    steps.map(({ title, detail, result }, index) => ({ frame_id, robot, position: index + 1, title, detail, result })))));
+console.log('Seeded market MuJoCo verdicts.');

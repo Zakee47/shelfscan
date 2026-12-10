@@ -22,6 +22,7 @@ declare
   saved_payload jsonb;
   target_bay public.bays;
   observation public.frames;
+  recorded_steps integer;
   robot_width numeric;
   robot_reach numeric;
   clear_path boolean;
@@ -54,19 +55,28 @@ begin
     raise exception 'Too many requests; try again in a minute';
   end if;
   if job_kind = 'robot' then
-    select * into target_bay from public.bays where store_id = selected_store and id = target;
     select * into observation from public.frames where store_id = selected_store and scan_id = scan_id_for_site and bay_id = target;
     if observation.id is null then
       raise exception 'Invalid robot run; apply the seed before running';
     end if;
-    clear_path := target_bay.aisle_width::numeric >= robot_width;
-    within_reach := target_bay.shelf_height::numeric <= robot_reach;
-    found_gap := observation.stock_state = 'gap';
     insert into public.robot_runs (id, scan_id, store_id, bay_id, robot, actor)
     values (command_id, scan_id_for_site, selected_store, target, robot_name, actor_id);
 
-    insert into public.run_steps (run_id, position, title, detail, result, frame_id)
-    values
+    if selected_site = 'store' then
+      insert into public.run_steps (run_id, position, title, detail, result, frame_id)
+      select command_id, step.position, step.title, step.detail, step.result, step.frame_id
+      from public.sim_steps as step where step.frame_id = observation.id and step.robot = robot_name;
+      get diagnostics recorded_steps = row_count;
+      if recorded_steps <> 4 then
+        raise exception 'MuJoCo rollout unavailable; apply the seed before running';
+      end if;
+    else
+      select * into target_bay from public.bays where store_id = selected_store and id = target;
+      clear_path := target_bay.aisle_width::numeric >= robot_width;
+      within_reach := target_bay.shelf_height::numeric <= robot_reach;
+      found_gap := observation.stock_state = 'gap';
+      insert into public.run_steps (run_id, position, title, detail, result, frame_id)
+      values
       (command_id, 1, 'Path clearance', format('%s m aisle / %s m required', target_bay.aisle_width, robot_width),
        case when clear_path then 'pass' else 'fail' end, observation.id),
       (command_id, 2, 'Shelf reach', case when clear_path then format('%s m target / %s m maximum', target_bay.shelf_height, robot_reach) else 'Blocked by an earlier step.' end,
@@ -75,6 +85,7 @@ begin
        case when not (clear_path and within_reach) then 'skipped' when found_gap then 'pass' else 'fail' end, observation.id),
       (command_id, 4, 'Place item', case when clear_path and within_reach and found_gap then 'Placement simulated in the model; not a new observation.' else 'Blocked by an earlier step.' end,
        case when clear_path and within_reach and found_gap then 'pass' else 'skipped' end, observation.id);
+    end if;
   end if;
   saved_payload := jsonb_build_object('id', command_id, 'kind', job_kind, 'night', scan_key, 'started', resolved_started,
     'bay', target, 'robot', robot_name, 'site', selected_site);
