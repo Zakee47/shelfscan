@@ -369,8 +369,13 @@ function setupFootage() {
   $('cal-refresh').onclick = () => void calibrationScreen().catch(error => showStatus(error.message));
   $('still').onclick = e => {
     if (!calibrating) return;
-    const box = (e.target as HTMLImageElement).getBoundingClientRect();
-    void nextCalibration([+((e.clientX - box.left) / box.width).toFixed(4), +((e.clientY - box.top) / box.height).toFixed(4)]);
+    const img = e.target as HTMLImageElement;
+    const box = img.getBoundingClientRect();
+    const scale = Math.min(box.width / img.naturalWidth, box.height / img.naturalHeight);
+    const [w, h] = [img.naturalWidth * scale, img.naturalHeight * scale];
+    const [x, y] = [(e.clientX - box.left - (box.width - w) / 2) / w, (e.clientY - box.top - (box.height - h) / 2) / h];
+    if (x < 0 || x > 1 || y < 0 || y > 1) return showStatus('Click on the phone screen picture');
+    void nextCalibration([+x.toFixed(4), +y.toFixed(4)]);
   };
   $('evidence-toggle').onclick = () => { showSimulated = !showSimulated; renderEvidence(); };
   $<HTMLSelectElement>('clips').onchange = e => {
