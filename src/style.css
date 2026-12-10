@@ -234,3 +234,12 @@ label.file input{position:absolute;opacity:0;width:1px;height:1px}
 @keyframes reel-rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
 @keyframes intro-fly{from{opacity:0;transform:translate(-60vw,-20vh) rotate(-12deg)}to{opacity:1;transform:none}}
 @keyframes intro-glow{70%{box-shadow:0 0 0 16px #72e5c500}100%{box-shadow:0 0 0 0 #72e5c500}}
+
+.walkthrough.intro{align-content:start}
+.intro .reel{position:sticky;top:3vh;z-index:1}
+.intro-track,.scroll-hint{display:none}
+.intro .intro-track{display:block;grid-column:1/-1;height:320vh}
+.intro .scroll-hint{display:block;grid-column:1/-1;margin:0;text-align:center;color:var(--mint);font:700 12px ui-monospace,monospace;letter-spacing:.2em;animation:reel-rise .8s .9s both,hover 1.6s 1.7s ease-in-out infinite}
+.intro .intro-cta{position:sticky;bottom:3vh;z-index:2}
+.intro .reel-controls{pointer-events:none}
+.intro #reel-play{display:none}

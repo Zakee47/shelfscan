@@ -54,7 +54,9 @@ $('app').innerHTML = controller ? `${header}
 <g stroke="#9fb4bf" stroke-width="5" stroke-linecap="round"><line x1="120" y1="58" x2="52" y2="30"/><line x1="120" y1="58" x2="188" y2="30"/><line x1="120" y1="58" x2="52" y2="86"/><line x1="120" y1="58" x2="188" y2="86"/></g>
 <g fill="#72e5c5" opacity=".85"><ellipse class="rotor" cx="52" cy="30" rx="30" ry="5"/><ellipse class="rotor" cx="188" cy="30" rx="30" ry="5"/><ellipse class="rotor" cx="52" cy="86" rx="30" ry="5"/><ellipse class="rotor" cx="188" cy="86" rx="30" ry="5"/></g>
 <rect x="92" y="42" width="56" height="32" rx="12" fill="#ecf4f5"/><rect x="108" y="70" width="24" height="12" rx="4" fill="#263744"/><circle cx="120" cy="77" r="4" fill="#72e5c5"/><circle cx="120" cy="54" r="3" fill="#ffc570"/></svg>
+      <p class="scroll-hint">SCROLL TO FLY THROUGH THE DEMO ↓</p>
       ${demoReelMarkup}
+      <div class="intro-track" aria-hidden="true"></div>
       <div class="intro-cta"><button id="enter-app" type="button">Enter the app →</button><span>Live twin · Supabase realtime · MuJoCo verdicts</span></div>
     </section>
     <div class="intro"><div><div class="eyebrow"><i></i> ${site.key === 'hall' ? 'SUPERMARKET DEMO' : 'SUPERMARKET WORLD MODEL'} / SITE ${site.code}</div><h1>${site.name}<span>.</span></h1>

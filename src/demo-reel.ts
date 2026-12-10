@@ -58,6 +58,16 @@ export function startDemoReel() {
     root.querySelector('#reel-text')!.textContent = s.caption;
   };
   const tick = (now: number) => {
+    const intro = document.getElementById('intro');
+    if (intro?.classList.contains('intro')) {
+      const range = intro.scrollHeight - intro.clientHeight;
+      const reelTop = root.offsetTop - intro.clientHeight * 0.03;
+      if (range > reelTop + 10) {
+        const progress = Math.min(Math.max((intro.scrollTop - reelTop) / (range - reelTop), 0), 0.999);
+        startedAt = now - progress * SCENE_MS * scenes.length;
+        paused = false;
+      }
+    }
     const elapsed = (paused ? pausedAt : now) - startedAt;
     const total = SCENE_MS * scenes.length;
     const t = ((elapsed % total) + total) % total;
