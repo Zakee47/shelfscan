@@ -45,7 +45,7 @@ function neoBridge(): Plugin {
           if (path.startsWith('/mission')) {
             if (req.method === 'GET') return json(res, 200, mission.status());
             const origin = req.headers.origin;
-            if (req.method !== 'POST' || (!loopback.has(req.socket.remoteAddress ?? '') && !(path === '/mission/abort' && ['flying', 'aborting'].includes(mission.status().state))) || req.headers['x-shelfscan'] !== '1' || (origin && origin !== `http://${req.headers.host}`))
+            if (req.method !== 'POST' || (!loopback.has(req.socket.remoteAddress ?? '') && !(path === '/mission/abort' && ['flying', 'aborting', 'failed'].includes(mission.status().state))) || req.headers['x-shelfscan'] !== '1' || (origin && origin !== `http://${req.headers.host}`))
               return json(res, 403, { error: 'Flight commands only come from the Shelfscan page on this laptop.' });
             if (path === '/mission/start') { mission.start(((await body(req)) as { preflight?: unknown }).preflight); return json(res, 200, mission.status()); }
             if (path === '/mission/abort') { void mission.abort(); return json(res, 200, mission.status()); }
