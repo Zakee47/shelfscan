@@ -253,3 +253,5 @@ label.file input{position:absolute;opacity:0;width:1px;height:1px}
 .intro .intro-cta{justify-content:center;margin-top:-20vh;padding-bottom:4vh}
 .intro .intro-cta{position:fixed;left:auto;right:4vw;bottom:3vh;margin:0;padding:0;justify-content:flex-end}
 .intro .intro-cta span{display:none}
+body:has(.walkthrough.intro) header.top{position:relative;z-index:101}
+.intro .thesis{margin-top:110px}
