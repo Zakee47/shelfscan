@@ -1,17 +1,18 @@
 import { readFile, stat } from 'node:fs/promises';
-import { extname } from 'node:path';
+import { basename, extname } from 'node:path';
 import { parseArgs } from 'node:util';
 import { assetTypes, parseHallLayout } from '../src/layout.ts';
+import { estimateWithDevin } from './devin-layout.mjs';
 
 const mimeTypes = new Map([['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'], ['.png', 'image/png'], ['.webp', 'image/webp']]);
-const number = { type: 'NUMBER' };
+const number = { type: 'number' };
 const dimensions = { width: number, depth: number, height: number };
-const properties = { type: { type: 'STRING', enum: assetTypes }, x: number, y: number, z: number, ...dimensions, rotation: number };
+const properties = { type: { type: 'string', enum: assetTypes }, x: number, y: number, z: number, ...dimensions, rotation: number };
 const schema = {
-  type: 'OBJECT',
+  type: 'object',
   properties: {
-    hall: { type: 'OBJECT', properties: dimensions, required: Object.keys(dimensions) },
-    objects: { type: 'ARRAY', items: { type: 'OBJECT', properties, required: Object.keys(properties) } },
+    hall: { type: 'object', properties: dimensions, required: Object.keys(dimensions) },
+    objects: { type: 'array', items: { type: 'object', properties, required: Object.keys(properties) } },
   },
   required: ['hall', 'objects'],
 };
@@ -28,35 +29,46 @@ async function image(path) {
   const file = await stat(path);
   if (!file.isFile() || file.size === 0 || file.size > 2 * 1024 * 1024)
     throw new Error(`Each image must be a file under 2 MiB: ${path}`);
-  return { inlineData: { mimeType, data: (await readFile(path)).toString('base64') } };
+  return { name: basename(path), mimeType, data: await readFile(path) };
 }
 
-async function main() {
-  const { values, positionals: frames } = parseArgs({
-    options: { 'floor-plan': { type: 'string' }, area: { type: 'string' } }, allowPositionals: true,
-  });
-  if ((!frames.length && !values['floor-plan']) || frames.length > 6)
-    throw new Error('Usage: node scripts/generate-layout.mjs [--floor-plan plan.png] [--area m²] [frame1.jpg ...] > hall-layout.json (up to 6 frames)');
-  const area = values.area === undefined ? undefined : Number(values.area);
-  if (area !== undefined && (!Number.isFinite(area) || area < 1 || area > 10_000))
-    throw new Error('Set --area to floor area in square metres (1–10,000).');
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new Error('Set GEMINI_API_KEY in the shell.');
-  const parts = [{ text: area === undefined ? prompt : `${prompt}\nThe hall floor area is ${area} square metres.` },
-    ...await Promise.all(frames.map(image))];
-  if (values['floor-plan']) parts.push({ text: 'Optional floor plan:' }, await image(values['floor-plan']));
-
+async function estimateWithGemini({ apiKey, prompt, frames, floorPlan, schema }) {
+  const inlineImage = ({ mimeType, data }) => ({ inlineData: { mimeType, data: data.toString('base64') } });
+  const parts = [{ text: prompt }, ...frames.map(inlineImage)];
+  if (floorPlan) parts.push({ text: 'Optional floor plan:' }, inlineImage(floorPlan));
   const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-    body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: 'application/json', responseSchema: schema } }),
+    body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema } }),
     signal: AbortSignal.timeout(120_000),
   });
   if (!response.ok) throw new Error(`Gemini layout request failed (HTTP ${response.status}).`);
   const body = await response.json();
   const text = body.candidates?.[0]?.content?.parts?.find(part => typeof part.text === 'string')?.text;
   if (!text) throw new Error('Gemini did not return a layout.');
-  const layout = parseHallLayout(JSON.parse(text));
+  return parseHallLayout(JSON.parse(text));
+}
+
+async function main() {
+  const { values, positionals } = parseArgs({
+    options: { backend: { type: 'string' }, 'floor-plan': { type: 'string' }, area: { type: 'string' } }, allowPositionals: true,
+  });
+  if ((!positionals.length && !values['floor-plan']) || positionals.length > 6)
+    throw new Error('Usage: node scripts/generate-layout.mjs [--backend devin|gemini] [--floor-plan plan.png] [--area m²] [frame1.jpg ...] > hall-layout.json (up to 6 frames)');
+  const area = values.area === undefined ? undefined : Number(values.area);
+  if (area !== undefined && (!Number.isFinite(area) || area < 1 || area > 10_000))
+    throw new Error('Set --area to floor area in square metres (1–10,000).');
+  const backend = values.backend ?? (process.env.DEVIN_API_KEY ? 'devin' : 'gemini');
+  if (backend !== 'devin' && backend !== 'gemini') throw new Error('Set --backend to devin or gemini.');
+  const keyName = backend === 'devin' ? 'DEVIN_API_KEY' : 'GEMINI_API_KEY';
+  const apiKey = process.env[keyName];
+  if (!apiKey) throw new Error(`Set ${keyName} in the shell.`);
+  const frames = await Promise.all(positionals.map(image));
+  const floorPlan = values['floor-plan'] ? await image(values['floor-plan']) : undefined;
+  const estimate = backend === 'devin' ? estimateWithDevin : estimateWithGemini;
+  const layout = await estimate({
+    apiKey, frames, floorPlan, schema, prompt: area === undefined ? prompt : `${prompt}\nThe hall floor area is ${area} square metres.`,
+  });
   if (area !== undefined) {
     const scale = Math.sqrt(area / (layout.hall.width * layout.hall.depth));
     layout.hall.width *= scale;
