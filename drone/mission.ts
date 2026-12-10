@@ -104,9 +104,9 @@ export function createMission(clipDir: string, adbArgs: (...args: string[]) => s
         : { state: 'done', step: 'Landed. Loading footage into the twin' });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Mission failed';
-      const landing = size.w && mission.state === 'flying' ? await land(size).then(() => '', e => e instanceof Error ? e.message : 'landing failed') : '';
+      const landing = mission.state === 'aborting' ? message : size.w && mission.state === 'flying' ? await land(size).then(() => '', e => e instanceof Error ? e.message : 'landing failed') : '';
       await stopRecording();
-      Object.assign(mission, { state: 'failed', step: landing ? 'Landing failed: land with DJI Fly' : 'Stopped', error: landing ? `${message}; ${landing}` : message });
+      Object.assign(mission, { state: 'failed', step: landing ? 'Landing failed: land with DJI Fly' : 'Stopped', error: landing && landing !== message ? `${message}; ${landing}` : message });
     }
   }
 
