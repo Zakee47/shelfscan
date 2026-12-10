@@ -67,7 +67,8 @@ async function main() {
   const floorPlan = values['floor-plan'] ? await image(values['floor-plan']) : undefined;
   const estimate = backend === 'devin' ? estimateWithDevin : estimateWithGemini;
   const layout = await estimate({
-    apiKey, frames, floorPlan, schema, prompt: area === undefined ? prompt : `${prompt}\nThe hall floor area is ${area} square metres.`,
+    apiKey, orgId: process.env.DEVIN_ORG_ID, frames, floorPlan, schema,
+    prompt: area === undefined ? prompt : `${prompt}\nThe hall floor area is ${area} square metres.`,
   });
   if (area !== undefined) {
     const scale = Math.sqrt(area / (layout.hall.width * layout.hall.depth));

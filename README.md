@@ -58,7 +58,7 @@ To estimate a layout from reviewed orbit frames, use a local Node.js 22.18+ shel
 node scripts/generate-layout.mjs --floor-plan public/event-space-plan.jpg --area 91 orbit1.jpg orbit2.jpg > hall-layout.json
 ```
 
-The script defaults to Devin when `DEVIN_API_KEY` is set. It prints the session URL to stderr and waits up to 15 minutes for structured output. To use Gemini instead, set `GEMINI_API_KEY` and pass `--backend gemini`; Gemini is also the default if no Devin API key is set.
+The script defaults to Devin when `DEVIN_API_KEY` is set. It uses the v3 API and resolves an organization-scoped key's organization automatically. For an enterprise-scoped key, set `DEVIN_ORG_ID` to the target organization ID from **Settings > Devin API**. It prints the session URL to stderr and waits up to 15 minutes for structured output. To use Gemini instead, set `GEMINI_API_KEY` and pass `--backend gemini`; Gemini is also the default if no Devin API key is set.
 
 The floor plan and known area are optional for other venues. You can also pass the plan alone. On the Event Hall dashboard, choose **Import layout JSON** and select the resulting file. The model estimates placement and dimensions; it does not reconstruct a mesh or survey the room. Layouts are previews only: they do not change scan evidence, robot verdicts or the database.
 

@@ -16,27 +16,37 @@ const preload = `
       return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(layout) }] } }] });
     }
     assert.equal(request.headers.Authorization, 'Bearer fake-devin-key');
+    if (url === 'https://api.devin.ai/v3/self') {
+      assert.ok(!process.env.DEVIN_ORG_ID, 'An explicit org must bypass self lookup');
+      return Response.json({ org_id: 'org-example' });
+    }
+    const org = process.env.DEVIN_ORG_ID || 'org-example';
+    assert.ok(url.startsWith('https://api.devin.ai/v3/organizations/' + org + '/'));
     if (url.endsWith('/attachments')) {
       assert.equal(request.method, 'POST');
       const file = request.body.get('file');
       assert.equal(file.type, 'image/jpeg');
       assert.ok(file.size > 0);
-      const attachment = 'https://app.devin.ai/attachments/example/' + ++uploads;
-      return uploads === 1 ? Response.json(attachment) : new Response(attachment);
+      return Response.json({
+        attachment_id: 'attachment-' + ++uploads,
+        name: file.name,
+        url: 'https://app.devin.ai/attachments/example/' + uploads,
+      });
     }
     if (url.endsWith('/sessions')) {
       assert.equal(request.method, 'POST');
       const body = JSON.parse(request.body);
       assert.equal(body.structured_output_schema.type, 'object');
       assert.ok(body.prompt.includes('91 square metres'));
-      assert.ok(body.prompt.includes('Orbit frame 1:\\nATTACHMENT:"https://app.devin.ai/attachments/example/1"'));
-      assert.ok(body.prompt.includes('Floor plan:\\nATTACHMENT:"https://app.devin.ai/attachments/example/2"'));
+      assert.deepEqual(body.attachment_urls, ['https://app.devin.ai/attachments/example/1', 'https://app.devin.ai/attachments/example/2']);
+      assert.ok(body.prompt.includes('Orbit frame 1: ' + body.attachment_urls[0]));
+      assert.ok(body.prompt.includes('Floor plan: ' + body.attachment_urls[1]));
       return Response.json({ session_id: 'devin_example', url: 'https://app.devin.ai/sessions/devin_example' });
     }
     assert.ok(url.endsWith('/sessions/devin_example'));
     return Response.json(process.env.MOCK_BLOCKED
-      ? { status_enum: 'blocked' }
-      : { status_enum: 'finished', structured_output: JSON.stringify(layout) });
+      ? { status: 'running', status_detail: 'waiting_for_user' }
+      : { status: 'running', status_detail: 'finished', structured_output: layout });
   };
 `;
 const mock = `data:text/javascript;base64,${Buffer.from(preload).toString('base64')}`;
@@ -45,7 +55,7 @@ const plan = 'public/event-space-plan.jpg';
 function run(args, env = {}) {
   return spawnSync(process.execPath, ['--import', mock, 'scripts/generate-layout.mjs', ...args], {
     encoding: 'utf8',
-    env: { ...process.env, DEVIN_API_KEY: 'fake-devin-key', GEMINI_API_KEY: 'fake-gemini-key', MOCK_BLOCKED: '', ...env },
+    env: { ...process.env, DEVIN_API_KEY: 'fake-devin-key', DEVIN_ORG_ID: '', GEMINI_API_KEY: 'fake-gemini-key', MOCK_BLOCKED: '', ...env },
     timeout: 5_000,
   });
 }
@@ -62,9 +72,11 @@ describe('layout generation CLI', () => {
   });
 
   it('stops when Devin is blocked without a layout', () => {
-    const result = run(['--backend', 'devin', '--floor-plan', plan, '--area', '91', plan], { MOCK_BLOCKED: '1' });
+    const result = run(['--backend', 'devin', '--floor-plan', plan, '--area', '91', plan], {
+      DEVIN_ORG_ID: 'org-explicit', MOCK_BLOCKED: '1',
+    });
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain('Devin session blocked without a valid layout.');
+    expect(result.stderr).toContain('Devin session waiting_for_user without a valid layout.');
     expect(result.stdout).toBe('');
   });
 
