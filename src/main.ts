@@ -1,4 +1,5 @@
 import { eventSpaceLayout } from './event-space';
+import eventHallLiveLayout from './event-hall-live-layout.json';
 import { parseHallLayout, type HallLayout } from './layout';
 import {
   changedBays, labels, parseReplay, pointOnPath, resolveSite, robotPath, robots, rolloutEngine, states, stepDuration, verdict,
@@ -56,7 +57,8 @@ $('app').innerHTML = controller ? `${header}
         <div id="model"><div id="viewport-label" class="viewport-label">SITE_${site.code} <span> / </span> MODEL SPACE</div><div id="scene-error" role="status"></div>
           <div id="model-legend" class="legend"><span class="mint">●</span> Stocked <span class="amber">●</span> Gap <span class="rose">●</span> Misplaced</div></div>
         ${isHall ? `<div class="layout-preview">
-          <button id="event-space-layout" class="primary" type="button">Preview event space</button>
+          <button id="live-hall-layout" class="primary" type="button">Gemini layout</button>
+          <button id="event-space-layout" class="outline" type="button">Preview event space</button>
           <label class="outline">Import layout JSON<input id="import-layout" type="file" accept=".json,application/json"></label>
           <button id="clear-layout" class="outline" type="button" hidden>Return to seeded twin</button>
           <a class="outline" href="/event-space-plan.jpg" target="_blank" rel="noopener">View cropped plan ↗</a>
@@ -552,6 +554,11 @@ function showLayoutPreview(layout?: HallLayout, label?: string) {
 function setupLayoutPreview() {
   const input = $<HTMLInputElement>('import-layout');
   const message = $('layout-status');
+  const showLiveLayout = () => {
+    try { showLayoutPreview(parseHallLayout(eventHallLiveLayout), 'GEMINI LAYOUT / PHONE VIDEO + FLOOR PLAN'); }
+    catch (error) { message.textContent = error instanceof Error ? error.message : 'Could not preview the Gemini layout.'; }
+  };
+  $('live-hall-layout').onclick = showLiveLayout;
   $<HTMLButtonElement>('event-space-layout').onclick = () => {
     try { showLayoutPreview(eventSpaceLayout, 'EVENT SPACE / 91 m² FLOOR PLAN'); }
     catch (error) { message.textContent = error instanceof Error ? error.message : 'Could not preview the floor plan.'; }
@@ -568,6 +575,7 @@ function setupLayoutPreview() {
       message.textContent = `Could not import layout: ${error instanceof Error ? error.message : 'Invalid file.'}`;
     }
   };
+  showLiveLayout();
 }
 
 async function main() {

@@ -1,4 +1,4 @@
-export const assetTypes = ['table', 'box', 'chair', 'shelf', 'stage'] as const;
+export const assetTypes = ['table', 'box', 'chair', 'shelf', 'stage', 'screen', 'plant', 'tree'] as const;
 export type AssetType = typeof assetTypes[number];
 export type LayoutAsset = {
   type: AssetType;

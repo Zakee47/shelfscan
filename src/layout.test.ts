@@ -1,5 +1,6 @@
 import { Box3, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import eventHallLiveLayout from './event-hall-live-layout.json';
 import { eventSpaceLayout } from './event-space';
 import { assetTypes, parseHallLayout } from './layout';
 import { layoutAsset } from './layout-assets';
@@ -45,6 +46,26 @@ describe('event layout', () => {
   it('rejects a rotated footprint too large to fit anywhere in the hall', () => {
     expect(() => parseHallLayout({ hall, objects: [{ ...table, width: 7, rotation: 90 }] }))
       .toThrow('Object 1 does not fit inside the hall.');
+  });
+
+  it('accepts an empty hall', () => {
+    expect(parseHallLayout({ hall, objects: [] })).toEqual({ hall, objects: [] });
+  });
+
+  it('preserves the Gemini room, seating banks and front-wall features', () => {
+    const layout = parseHallLayout(eventHallLiveLayout);
+    expect(layout).toEqual(eventHallLiveLayout);
+    expect(layout.hall).toEqual({ width: 15.7, depth: 5.8, height: 3 });
+    const chairs = layout.objects.filter(asset => asset.type === 'chair');
+    expect(new Set(chairs.map(chair => chair.x)).size).toBe(10);
+    expect(chairs.filter(chair => chair.z < 0)).toHaveLength(30);
+    expect(chairs.filter(chair => chair.z > 0)).toHaveLength(30);
+    expect(layout.objects.filter(asset => asset.type === 'plant')).toHaveLength(3);
+    expect(layout.objects.filter(asset => asset.type === 'tree')).toHaveLength(1);
+    expect(layout.objects.filter(asset => asset.type === 'table')).toHaveLength(1);
+    const screen = layout.objects.filter(asset => asset.type === 'screen');
+    expect(screen).toHaveLength(1);
+    expect(screen[0].x).toBeGreaterThan(Math.max(...chairs.map(chair => chair.x)));
   });
 
   it('uses only the 91 m² event space with two seating banks and a stage on the right', () => {
