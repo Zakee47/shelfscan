@@ -502,7 +502,7 @@ function receive(next: Job) {
       $('steps').innerHTML = '<p>Run a robot to see its evidence-linked verdict.</p>';
     }
   } else {
-    if ($('baseline-tools').hidden) showLayoutPreview();
+    if ($('baseline-tools').hidden && Date.now() - next.started < 60_000) showLayoutPreview();
     selectBay(next.bay);
     $<HTMLSelectElement>('robot').value = next.robot;
     const bay = bays.find(b => b.id === next.bay)!;
