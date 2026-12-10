@@ -26,6 +26,7 @@ function neoBridge(): Plugin {
   return {
     name: 'shelfscan-neo-bridge',
     configureServer(server) {
+      server.middlewares.use('/captures', (_req: IncomingMessage, res: ServerResponse) => json(res, 404, { error: 'Recordings are served through /api/neo/clips.' }));
       server.middlewares.use('/api/neo', async (req: IncomingMessage, res: ServerResponse) => {
         if (!loopback.has(req.socket.remoteAddress ?? '') && process.env.SHELFSCAN_NEO_LAN !== '1')
           return json(res, 403, { error: 'Neo bridge only answers on this laptop (localhost).' });
