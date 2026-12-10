@@ -273,6 +273,12 @@ function setupFootage() {
   $('clear-real').onclick = () => {
     real = { source: '', orbit: [], bays: {} };
     activeShot = -1;
+    pictureFrom = undefined;
+    const video = $<HTMLVideoElement>('clip');
+    video.removeAttribute('src');
+    video.load();
+    $<HTMLImageElement>('still').removeAttribute('src');
+    $('clip').hidden = $('still').hidden = true;
     keepReal('Cleared real footage');
   };
   $('filmstrip').onclick = e => {
