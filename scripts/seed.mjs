@@ -30,4 +30,4 @@ const { rollouts } = JSON.parse(await read('../src/mujoco-rollouts.json'));
 await put('sim_steps', Object.entries(rollouts).flatMap(([frame_id, byRobot]) =>
   Object.entries(byRobot).flatMap(([robot, { steps }]) =>
     steps.map(({ title, detail, result }, index) => ({ frame_id, robot, position: index + 1, title, detail, result })))));
-console.log('Seeded market MuJoCo verdicts.');
+console.log('Seeded Event Hall and supermarket MuJoCo verdicts.');

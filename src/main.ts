@@ -96,9 +96,9 @@ $('app').innerHTML = controller ? `${header}
       <div id="filmstrip" class="filmstrip"></div>
     </section>
     <section class="panel rollout">
-      <div class="panel-heading"><div><div class="eyebrow">WORLD MODEL / TASK RUNNER</div><h2>Robot rollout</h2></div><div class="rollout-tags"><span class="tag sim-tag" ${isHall ? '' : `title="${rolloutEngine}"`}>${isHall ? 'Rule-based' : 'MuJoCo sim'}</span><span id="run-state" class="tag">READY</span></div></div>
+      <div class="panel-heading"><div><div class="eyebrow">WORLD MODEL / TASK RUNNER</div><h2>Robot rollout</h2></div><div class="rollout-tags"><span class="tag sim-tag" title="${rolloutEngine}">MuJoCo sim</span><span id="run-state" class="tag">READY</span></div></div>
       <div class="rollout-controls">${selectMarkup}<button id="run" class="primary">▶ Run task</button></div>
-      <div id="steps" class="steps"><p>${isHall ? 'Compare two robots on the same restock task.' : 'Replay a recorded MuJoCo trial.'} Each verdict links to the scan observation.</p></div>
+      <div id="steps" class="steps"><p>Replay a recorded MuJoCo trial. Each verdict links to the scan observation.</p></div>
     </section>
     <p id="status" class="status" role="status"></p>
     <footer><span>SHELFSCAN / ${site.name.toUpperCase()}</span><span>Seeded geometry and synthetic imagery · Drone footage marked REAL · Not a flight or safety assessment</span></footer>
@@ -188,7 +188,7 @@ function drawSteps(active: number, done: boolean) {
     const frame = frames[runNight].find(f => f.id === step.evidence)!;
     return `<div class="step ${!completed && i === active ? 'checking' : ''}"><div class="step-top"><span>0${i + 1}</span><strong>${step.title}</strong>
       <span class="verdict ${completed ? step.result : ''}">${completed ? step.result : i === active ? 'checking' : 'pending'}</span></div>
-      <p>${completed ? step.detail : i === active ? isHall ? 'Checking the hall model…' : 'Replaying MuJoCo…' : 'Waiting for previous step.'}</p>
+      <p>${completed ? step.detail : i === active ? 'Replaying MuJoCo…' : 'Waiting for previous step.'}</p>
       ${completed ? `<div class="step-frames"><a href="${frame.path}" target="_blank" rel="noopener">
         <img src="${frame.path}" alt="" width="384" height="216">↗ Frame ${frame.bay}</a>
         ${step.simFrame ? `<a href="${step.simFrame}" target="_blank" rel="noopener">
@@ -493,8 +493,8 @@ function receive(next: Job) {
     $<HTMLSelectElement>('robot').value = next.robot;
     const bay = bays.find(b => b.id === next.bay)!;
     const frame = observeFrame();
-    steps = verdict(bay, frame, next.robot, site);
-    route = robotPath(frame, next.robot, site);
+    steps = verdict(bay, frame, next.robot);
+    route = robotPath(frame, next.robot);
     scene?.setDrone();
     scene?.setRobot();
     if (!steps.length || !route.length) {
