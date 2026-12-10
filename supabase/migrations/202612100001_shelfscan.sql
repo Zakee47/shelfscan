@@ -102,24 +102,38 @@ language plpgsql security definer set search_path = ''
 as $$
 declare
   actor_id uuid := auth.uid();
-  command_id uuid := (request->>'id')::uuid;
+  raw_id text := request->>'id';
+  command_id uuid;
   job_kind text := request->>'kind';
   scan_key text := request->>'night';
-  target text := request->>'bay';
-  robot_name text := request->>'robot';
+  target text;
+  robot_name text;
   resolved_started bigint := floor(extract(epoch from clock_timestamp()) * 1000);
   saved_payload jsonb;
   target_bay public.bays;
   observation public.frames;
-  robot_width numeric := case when robot_name = 'humanoid' then .65 else .95 end;
-  robot_reach numeric := case when robot_name = 'humanoid' then 1.9 else 1.35 end;
+  robot_width numeric;
+  robot_reach numeric;
   clear_path boolean;
   within_reach boolean;
   found_gap boolean;
 begin
-  if actor_id is null or command_id is null or job_kind is null or job_kind not in ('scan', 'robot')
+  if actor_id is null or raw_id is null or char_length(raw_id) <> 36
+    or raw_id !~ '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
+    or job_kind is null or job_kind not in ('scan', 'robot')
     or scan_key is null or scan_key not in ('previous', 'current') then
     raise exception 'Invalid demo command';
+  end if;
+  command_id := raw_id::uuid;
+  if job_kind = 'robot' then
+    target := request->>'bay';
+    robot_name := request->>'robot';
+    if target is null or char_length(target) not between 1 and 16
+      or robot_name is null or robot_name not in ('humanoid', 'cart') then
+      raise exception 'Invalid robot run';
+    end if;
+    robot_width := case when robot_name = 'humanoid' then .65 else .95 end;
+    robot_reach := case when robot_name = 'humanoid' then 1.9 else 1.35 end;
   end if;
   -- The demo room is shared. Limit accidental command flooding per viewer.
   perform pg_advisory_xact_lock(hashtextextended(actor_id::text, 7));
@@ -129,7 +143,7 @@ begin
   if job_kind = 'robot' then
     select * into target_bay from public.bays where store_id = 'market07' and id = target;
     select * into observation from public.frames where store_id = 'market07' and scan_id = scan_key and bay_id = target;
-    if robot_name is null or robot_name not in ('humanoid', 'cart') or observation.id is null then
+    if observation.id is null then
       raise exception 'Invalid robot run; apply the seed before running';
     end if;
     clear_path := target_bay.aisle_width::numeric >= robot_width;
