@@ -36,6 +36,24 @@ export function layoutAsset(asset: LayoutAsset) {
     box(group, new THREE.Vector3(0, .72, -.45), [1, .56, .1], 0x7fa298);
     for (const x of [-.43, .43]) for (const z of [-.43, .43])
       box(group, new THREE.Vector3(x, .22, z), [.09, .44, .09], 0x718692);
+  } else if (type === 'screen') {
+    box(group, new THREE.Vector3(0, .5, 0), [1, 1, 1], 0x18262f);
+    box(group, new THREE.Vector3(0, .5, .5), [.94, .9, .08], 0x9cb9cd);
+  } else if (type === 'plant') {
+    box(group, new THREE.Vector3(0, .13, 0), [.5, .26, .5], 0x956f58);
+    box(group, new THREE.Vector3(0, .38, 0), [.09, .24, .09], 0x776250);
+    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(.5, 1), new THREE.MeshStandardMaterial({ color: 0x548d61 }));
+    crown.position.y = .73;
+    crown.castShadow = true;
+    group.add(crown);
+  } else if (type === 'tree') {
+    box(group, new THREE.Vector3(0, .1, 0), [.34, .2, .34], 0x956f58);
+    for (const [radius, y] of [[.5, .44], [.39, .64], [.28, .84]]) {
+      const branches = new THREE.Mesh(new THREE.ConeGeometry(radius, .53, 12), new THREE.MeshStandardMaterial({ color: 0x39784f }));
+      branches.position.y = y;
+      branches.castShadow = true;
+      group.add(branches);
+    }
   } else box(group, new THREE.Vector3(0, .5, 0), [1, 1, 1], type === 'stage' ? 0x8e7260 : 0xb5a278);
 
   const bounds = new THREE.Box3().setFromObject(group);

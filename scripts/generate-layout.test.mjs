@@ -9,7 +9,8 @@ const preload = `
   let uploads = 0;
   globalThis.fetch = async (url, request) => {
     if (url.includes('googleapis.com')) {
-      assert.equal(request.headers['x-goog-api-key'], 'fake-gemini-key');
+      assert.equal(url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent');
+      assert.equal(request.headers['x-goog-api-key'], process.env.MOCK_GEMINI_KEY || 'fake-gemini-key');
       const body = JSON.parse(request.body);
       assert.equal(body.generationConfig.responseJsonSchema.type, 'object');
       assert.equal(body.contents[0].parts.at(-1).inlineData.mimeType, 'image/jpeg');
@@ -58,7 +59,7 @@ function run(args, env = {}) {
     encoding: 'utf8',
     env: {
       ...process.env, DEVIN_API_KEY: 'fake-devin-key', DEVIN_ORG_ID: '', GEMINI_API_KEY: 'fake-gemini-key',
-      MOCK_BLOCKED: '', MOCK_GEMINI_FAIL: '', ...env,
+      SHELFSCAN_GEMINI_API_KEY: '', MOCK_GEMINI_KEY: '', MOCK_BLOCKED: '', MOCK_GEMINI_FAIL: '', ...env,
     },
     timeout: 5_000,
   });
@@ -92,6 +93,22 @@ describe('layout generation CLI', () => {
       expect(result.status).toBe(0);
     },
   );
+
+  it.each(['fake-gemini-key', ''])('uses the Shelfscan key with the legacy key set to %j', legacyKey => {
+    const result = run(['--floor-plan', plan], {
+      GEMINI_API_KEY: legacyKey, SHELFSCAN_GEMINI_API_KEY: 'fake-shelfscan-key', MOCK_GEMINI_KEY: 'fake-shelfscan-key',
+    });
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('"objects"');
+  });
+
+  it('reports the key options when Gemini is explicitly selected without a key', () => {
+    const result = run(['--backend', 'gemini', '--floor-plan', plan], { GEMINI_API_KEY: '' });
+    expect(result.stderr.trim()).toBe('Set SHELFSCAN_GEMINI_API_KEY or GEMINI_API_KEY in the shell.');
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe('');
+  });
 
   it('falls back to Devin if Gemini fails in automatic mode', () => {
     const result = run(['--floor-plan', plan, '--area', '91', plan], { MOCK_GEMINI_FAIL: '1' });
