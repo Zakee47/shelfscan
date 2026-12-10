@@ -7,7 +7,7 @@
 | Observe | Start the event-hall replay from the phone controller. The digital twin follows the simulated drone and shows a frame per table. |
 | Compare | Switch between last night's and tonight's scans. T-02 has a new granola gap, and T-03 has a misplaced tea box. |
 | Act | Run the humanoid and the restock cart at T-02. The simulated approach is 0.85 m wide: the humanoid fits, but the cart needs 0.95 m. |
-| Explain | Open a verdict's evidence frame to show which tabletop observation the task used. |
+| Explain | Open a verdict's evidence frame and MuJoCo checkpoint to compare the tabletop observation with the simulated result. |
 
 ## Small event hall: props and optional capture
 
@@ -17,4 +17,4 @@ Plan to use the seeded replay while the hall is occupied. If the venue permits a
 
 **Supabase role:** anonymous demo login, relational scans and run history, Realtime phone-to-screen commands, and Storage for opt-in PNG evidence.
 
-**What is real today:** the interactive twin, replay, nightly diff, deterministic scoring, and optional screen capture. The supplied geometry, stock observations, and drone trajectory are synthetic. Live capture attaches evidence but does not generate a model. Live reconstruction and real robot execution remain future work.
+**What is real today:** the interactive twin, replay, nightly diff, MuJoCo trials, and optional screen capture. The supplied geometry, stock observations, and drone trajectory are synthetic. Live capture attaches evidence but does not generate a model. Live reconstruction and real robot execution remain future work.
