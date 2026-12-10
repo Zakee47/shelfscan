@@ -45,7 +45,7 @@ $('app').innerHTML = controller ? `${header}
     <p id="status" class="status" role="status"></p><p class="footnote">Offline sync works between tabs in this browser. A live Supabase connection is required for phone-to-laptop sync. No commands steer a physical drone.</p>
   </main>` : `${header}
   <main class="dashboard">
-    <section class="walkthrough" aria-label="How Shelfscan works">
+    <section class="walkthrough intro" id="intro" aria-label="How Shelfscan works">
       <div class="thesis"><div class="eyebrow"><i></i> THE THESIS</div>
         <h2>Drones build world models of real stores and warehouses, so robots can be tested before they set foot inside.</h2>
         <p class="subtitle">A DJI Neo 2 flies the space, Gemini turns its video into a 3D layout, and robots are trialled in that twin first. Supabase streams every scan and robot verdict live, each linked to the frame that proves it.</p></div>
@@ -55,6 +55,7 @@ $('app').innerHTML = controller ? `${header}
 <g fill="#72e5c5" opacity=".85"><ellipse class="rotor" cx="52" cy="30" rx="30" ry="5"/><ellipse class="rotor" cx="188" cy="30" rx="30" ry="5"/><ellipse class="rotor" cx="52" cy="86" rx="30" ry="5"/><ellipse class="rotor" cx="188" cy="86" rx="30" ry="5"/></g>
 <rect x="92" y="42" width="56" height="32" rx="12" fill="#ecf4f5"/><rect x="108" y="70" width="24" height="12" rx="4" fill="#263744"/><circle cx="120" cy="77" r="4" fill="#72e5c5"/><circle cx="120" cy="54" r="3" fill="#ffc570"/></svg>
       ${demoReelMarkup}
+      <div class="intro-cta"><button id="enter-app" type="button">Enter the app →</button><span>Live twin · Supabase realtime · MuJoCo verdicts</span></div>
     </section>
     <div class="intro"><div><div class="eyebrow"><i></i> ${site.key === 'hall' ? 'SUPERMARKET DEMO' : 'SUPERMARKET WORLD MODEL'} / SITE ${site.code}</div><h1>${site.name}<span>.</span></h1>
       <p class="subtitle">Drone scan replay, stock changes and evidence-linked robot trials.</p>${siteLinks}</div><div class="intro-tags"><span id="real-tag" class="tag real-tag" hidden></span><span class="tag sim-tag">◈ &nbsp; SIMULATED STOCK DATA</span></div></div>

@@ -77,4 +77,10 @@ export function startDemoReel() {
     play.setAttribute('aria-label', paused ? 'Play demo' : 'Pause demo');
   };
   requestAnimationFrame(tick);
+  const intro = document.getElementById('intro');
+  const enter = document.getElementById('enter-app');
+  if (intro && enter) enter.onclick = () => {
+    intro.classList.add('leaving');
+    setTimeout(() => { intro.classList.remove('intro', 'leaving'); window.scrollTo(0, 0); }, 600);
+  };
 }

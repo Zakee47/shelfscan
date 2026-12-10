@@ -218,3 +218,19 @@ label.file input{position:absolute;opacity:0;width:1px;height:1px}
 .reel-scene.on .reel-card{animation:reel-slide .5s calc(1s + var(--i)*.8s) both}
 @keyframes reel-stream{from{transform:translateX(150px)}to{transform:translateX(560px)}}
 @keyframes reel-slide{from{opacity:0;transform:translateX(40px)}to{opacity:1;transform:none}}
+
+.walkthrough.intro{position:fixed;inset:0;z-index:100;margin:0;border:0;border-radius:0;overflow:auto;align-content:center;padding:4vh 6vw;background:radial-gradient(circle at 75% 15%,#173a40,#0a1117 60%);transition:opacity .6s,transform .6s}
+.walkthrough.intro.leaving{opacity:0;transform:scale(1.04)}
+.intro .thesis h2{font-size:clamp(26px,3.4vw,48px)}
+.intro .thesis>*{animation:reel-rise .8s both}
+.intro .thesis h2{animation-delay:.2s}.intro .thesis .subtitle{animation-delay:.45s}
+.intro .drone-art{max-width:380px;animation:intro-fly 1.4s cubic-bezier(.2,.8,.2,1) both,hover 3s 1.4s ease-in-out infinite}
+.intro .reel{animation:reel-rise .8s .7s both;box-shadow:0 30px 80px #0008}
+.intro .reel-stage{max-height:56vh}
+.intro-cta{display:none}
+.intro .intro-cta{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:18px;animation:reel-rise .8s 1s both}
+.intro-cta button{padding:14px 26px;border:0;border-radius:999px;background:var(--mint);color:#08130f;font-weight:800;font-size:16px;cursor:pointer;box-shadow:0 0 0 0 #72e5c588;animation:intro-glow 1.8s 2s infinite}
+.intro-cta span{color:var(--sub);font:700 11px ui-monospace,monospace;letter-spacing:.14em}
+@keyframes reel-rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+@keyframes intro-fly{from{opacity:0;transform:translate(-60vw,-20vh) rotate(-12deg)}to{opacity:1;transform:none}}
+@keyframes intro-glow{70%{box-shadow:0 0 0 16px #72e5c500}100%{box-shadow:0 0 0 0 #72e5c500}}
