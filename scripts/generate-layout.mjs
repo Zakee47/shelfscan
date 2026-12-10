@@ -58,17 +58,23 @@ async function main() {
   const area = values.area === undefined ? undefined : Number(values.area);
   if (area !== undefined && (!Number.isFinite(area) || area < 1 || area > 10_000))
     throw new Error('Set --area to floor area in square metres (1–10,000).');
-  const backend = values.backend ?? (process.env.DEVIN_API_KEY ? 'devin' : 'gemini');
+  const devinKey = process.env.DEVIN_API_KEY;
+  const backend = values.backend ?? (process.env.GEMINI_API_KEY || !devinKey ? 'gemini' : 'devin');
   if (backend !== 'devin' && backend !== 'gemini') throw new Error('Set --backend to devin or gemini.');
   const keyName = backend === 'devin' ? 'DEVIN_API_KEY' : 'GEMINI_API_KEY';
   const apiKey = process.env[keyName];
   if (!apiKey) throw new Error(`Set ${keyName} in the shell.`);
   const frames = await Promise.all(positionals.map(image));
   const floorPlan = values['floor-plan'] ? await image(values['floor-plan']) : undefined;
-  const estimate = backend === 'devin' ? estimateWithDevin : estimateWithGemini;
-  const layout = await estimate({
-    apiKey, orgId: process.env.DEVIN_ORG_ID, frames, floorPlan, schema,
+  const input = {
+    frames, floorPlan, schema,
     prompt: area === undefined ? prompt : `${prompt}\nThe hall floor area is ${area} square metres.`,
+  };
+  const runDevin = key => estimateWithDevin({ ...input, apiKey: key, orgId: process.env.DEVIN_ORG_ID });
+  const layout = backend === 'devin' ? await runDevin(apiKey) : await estimateWithGemini({ ...input, apiKey }).catch(error => {
+    if (values.backend || !devinKey) throw error;
+    console.error('Gemini layout generation failed; falling back to Devin.');
+    return runDevin(devinKey);
   });
   if (area !== undefined) {
     const scale = Math.sqrt(area / (layout.hall.width * layout.hall.depth));

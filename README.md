@@ -76,13 +76,13 @@ Use `--site store --bay A3-2` for the original supermarket. The capture appears 
 
 Click **Preview event space** in the Event Hall twin to see an approximate 91 m² layout traced from the supplied [event space plan](public/event-space-plan.jpg). The kitchenette and breakout area are excluded. No API key is needed for this preview.
 
-To estimate a layout from reviewed orbit frames, use a local Node.js 22.18+ shell. Set `DEVIN_API_KEY` to a Devin API key with session access. Use up to six JPG, PNG or WebP frames (2 MiB max each) from different angles; an optional floor plan improves orientation and scale. Only include images you are authorized to send to the selected provider.
+To estimate a layout from reviewed orbit frames, use a local Node.js 22.18+ shell and set `GEMINI_API_KEY`. Use up to six JPG, PNG or WebP frames (2 MiB max each) from different angles; an optional floor plan improves orientation and scale. Only include images you are authorized to send to the selected provider.
 
 ```sh
 node scripts/generate-layout.mjs --floor-plan public/event-space-plan.jpg --area 91 orbit1.jpg orbit2.jpg > hall-layout.json
 ```
 
-The script defaults to Devin when `DEVIN_API_KEY` is set. It uses the v3 API and resolves an organization-scoped key's organization automatically. For an enterprise-scoped key, set `DEVIN_ORG_ID` to the target organization ID from **Settings > Devin API**. It prints the session URL to stderr and waits up to 15 minutes for structured output. To use Gemini instead, set `GEMINI_API_KEY` and pass `--backend gemini`; Gemini is also the default if no Devin API key is set.
+Gemini is tried first when `GEMINI_API_KEY` is set. If it fails or has no key, the script uses Devin when `DEVIN_API_KEY` is configured with session access. Use `--backend gemini` or `--backend devin` to force one provider without fallback. Devin uses its v3 API and resolves an organization-scoped key's organization automatically. For an enterprise-scoped Devin key, set `DEVIN_ORG_ID` to the target organization ID from **Settings > Devin API**. The Devin backend prints the session URL to stderr and waits up to 15 minutes for structured output.
 
 The floor plan and known area are optional for other venues. You can also pass the plan alone. On the Event Hall dashboard, choose **Import layout JSON** and select the resulting file. The model estimates placement and dimensions; it does not reconstruct a mesh or survey the room. Layouts are previews only: they do not change scan evidence, robot verdicts or the database.
 

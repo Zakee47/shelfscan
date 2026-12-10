@@ -13,6 +13,7 @@ const preload = `
       const body = JSON.parse(request.body);
       assert.equal(body.generationConfig.responseJsonSchema.type, 'object');
       assert.equal(body.contents[0].parts.at(-1).inlineData.mimeType, 'image/jpeg');
+      if (process.env.MOCK_GEMINI_FAIL) return new Response(null, { status: 503 });
       return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(layout) }] } }] });
     }
     assert.equal(request.headers.Authorization, 'Bearer fake-devin-key');
@@ -55,14 +56,17 @@ const plan = 'public/event-space-plan.jpg';
 function run(args, env = {}) {
   return spawnSync(process.execPath, ['--import', mock, 'scripts/generate-layout.mjs', ...args], {
     encoding: 'utf8',
-    env: { ...process.env, DEVIN_API_KEY: 'fake-devin-key', DEVIN_ORG_ID: '', GEMINI_API_KEY: 'fake-gemini-key', MOCK_BLOCKED: '', ...env },
+    env: {
+      ...process.env, DEVIN_API_KEY: 'fake-devin-key', DEVIN_ORG_ID: '', GEMINI_API_KEY: 'fake-gemini-key',
+      MOCK_BLOCKED: '', MOCK_GEMINI_FAIL: '', ...env,
+    },
     timeout: 5_000,
   });
 }
 
 describe('layout generation CLI', () => {
-  it('defaults to Devin, attaches the inputs, and writes validated, area-scaled JSON', () => {
-    const result = run(['--floor-plan', plan, '--area', '91', plan]);
+  it('uses Devin without a Gemini key, attaches the inputs, and writes validated, area-scaled JSON', () => {
+    const result = run(['--floor-plan', plan, '--area', '91', plan], { GEMINI_API_KEY: '' });
     expect(result.stderr).toContain('Devin layout session: https://app.devin.ai/sessions/devin_example');
     expect(result.status).toBe(0);
     const layout = JSON.parse(result.stdout);
@@ -80,7 +84,7 @@ describe('layout generation CLI', () => {
     expect(result.stdout).toBe('');
   });
 
-  it.each([['explicitly', ['--backend', 'gemini'], {}], ['without a Devin key', [], { DEVIN_API_KEY: '' }]])(
+  it.each([['explicitly', ['--backend', 'gemini'], {}], ['with both keys by default', [], {}]])(
     'uses Gemini %s', (_label, args, env) => {
       const result = run([...args, '--floor-plan', plan], env);
       expect(result.stdout).toContain('"objects"');
@@ -88,4 +92,17 @@ describe('layout generation CLI', () => {
       expect(result.status).toBe(0);
     },
   );
+
+  it('falls back to Devin if Gemini fails in automatic mode', () => {
+    const result = run(['--floor-plan', plan, '--area', '91', plan], { MOCK_GEMINI_FAIL: '1' });
+    expect(result.stderr).toContain('Gemini layout generation failed; falling back to Devin.');
+    expect(result.stderr).toContain('Devin layout session: https://app.devin.ai/sessions/devin_example');
+    expect(result.status).toBe(0);
+  });
+
+  it('does not fall back when Gemini is explicitly selected', () => {
+    const result = run(['--backend', 'gemini', '--floor-plan', plan], { MOCK_GEMINI_FAIL: '1' });
+    expect(result.stderr.trim()).toBe('Gemini layout request failed (HTTP 503).');
+    expect(result.status).toBe(1);
+  });
 });
