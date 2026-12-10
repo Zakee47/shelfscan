@@ -31,6 +31,22 @@ describe('event layout', () => {
     }
   });
 
+  it('clamps rotated footprints to the hall edges without changing asset size', () => {
+    const [asset] = parseHallLayout({
+      hall,
+      objects: [{ ...table, x: -5, z: 2.5, width: 2, depth: 1, rotation: 45 }],
+    }).objects;
+    const bounds = new Box3().setFromObject(layoutAsset(asset));
+    expect(bounds.min.x).toBeCloseTo(-5);
+    expect(bounds.max.z).toBeCloseTo(2.5);
+    expect(asset).toMatchObject({ width: 2, depth: 1, rotation: 45 });
+  });
+
+  it('rejects a rotated footprint too large to fit anywhere in the hall', () => {
+    expect(() => parseHallLayout({ hall, objects: [{ ...table, width: 7, rotation: 90 }] }))
+      .toThrow('Object 1 does not fit inside the hall.');
+  });
+
   it('uses only the 91 m² event space with two seating banks and a stage on the right', () => {
     const layout = parseHallLayout(eventSpaceLayout);
     expect(layout.hall.width * layout.hall.depth).toBeCloseTo(91);

@@ -18,6 +18,7 @@ export type HallLayout = {
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object';
 const range = (value: unknown, min: number, max: number): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+const clampCenter = (center: number, limit: number) => Math.min(limit, Math.max(-limit, center));
 
 export function parseHallLayout(value: unknown): HallLayout {
   if (!record(value) || !record(value.hall)) throw new Error('Layout must include hall dimensions.');
@@ -34,7 +35,13 @@ export function parseHallLayout(value: unknown): HallLayout {
       if (assetType && range(x, -width / 2, width / 2) && range(z, -depth / 2, depth / 2)
         && range(w, .02, Math.max(width, depth)) && range(d, .02, Math.max(width, depth))
         && range(y, 0, height) && range(h, .02, height - y) && range(rotation, -360, 360)) {
-        return { type: assetType, x, y, z, width: w, depth: d, height: h, rotation };
+        const angle = rotation * Math.PI / 180;
+        const cos = Math.abs(Math.cos(angle));
+        const sin = Math.abs(Math.sin(angle));
+        const limitX = (width - w * cos - d * sin) / 2;
+        const limitZ = (depth - w * sin - d * cos) / 2;
+        if (limitX < -1e-9 || limitZ < -1e-9) throw new Error(`Object ${index + 1} does not fit inside the hall.`);
+        return { type: assetType, x: clampCenter(x, Math.max(0, limitX)), y, z: clampCenter(z, Math.max(0, limitZ)), width: w, depth: d, height: h, rotation };
       }
     }
     throw new Error(`Invalid dimensions, placement or type for object ${index + 1}.`);
