@@ -1,0 +1,29 @@
+{
+  "name": "Event Hall",
+  "bays": [
+    {
+      "id": "T-01",
+      "x": -2.4,
+      "z": 0.55,
+      "product": "Coffee",
+      "height": 0.74,
+      "aisleWidth": 1.35
+    },
+    {
+      "id": "T-02",
+      "x": 0,
+      "z": 0.55,
+      "product": "Granola",
+      "height": 0.74,
+      "aisleWidth": 0.85
+    },
+    {
+      "id": "T-03",
+      "x": 2.4,
+      "z": 0.55,
+      "product": "Tea",
+      "height": 0.74,
+      "aisleWidth": 1.35
+    }
+  ]
+}

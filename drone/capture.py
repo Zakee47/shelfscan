@@ -47,16 +47,19 @@ def upload(frame: str, data: bytes) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", help="Android USB serial (adb devices)")
+    parser.add_argument("--site", choices=("hall", "store"), default="hall")
     parser.add_argument("--baseline", choices=("previous", "current"), default="current")
-    parser.add_argument("--bay", required=True, help="Seeded shelf ID, for example A3-2")
+    parser.add_argument("--bay", required=True, help="Seeded table or shelf ID, for example T-02")
     parser.add_argument("--capture", type=Path, help="Save a new local PNG. Omitting it is a dry run.")
     parser.add_argument("--upload", type=Path, help="Upload a previously reviewed local PNG; never captures automatically.")
     args = parser.parse_args()
-    if not re.fullmatch(r"A[1-3]-[1-4]", args.bay):
-        parser.error("--bay must be one of A1-1 through A3-4")
+    bay_pattern = r"T-0[1-3]" if args.site == "hall" else r"A[1-3]-[1-4]"
+    if not re.fullmatch(bay_pattern, args.bay):
+        parser.error("--bay does not match a table or shelf at the selected site")
     if args.capture and args.upload:
         parser.error("use either --capture or --upload, not both")
-    frame = f"{args.baseline}-{args.bay}"
+    prefix = "hall-" if args.site == "hall" else ""
+    frame = f"{prefix}{args.baseline}-{args.bay}"
     if args.upload:
         data = args.upload.read_bytes()
         if not data.startswith(PNG) or len(data) > MAX_BYTES:

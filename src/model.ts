@@ -1,26 +1,37 @@
 import store from './store.json';
+import hall from './hall.json';
+import rolloutData from './mujoco-rollouts.json';
+import robots from './robots.json';
+export { robots };
 
-export const bays = store.bays;
-export type Bay = typeof bays[number];
+export type Bay = typeof store.bays[number];
+export type SiteKey = 'hall' | 'store';
+export type Site = {
+  key: SiteKey; code: string; name: string; bays: Bay[]; defaultBay: string;
+  floor: [number, number]; startPoint: Point; scanPrefix: string;
+};
+export const sites: Record<SiteKey, Site> = {
+  hall: { ...hall, key: 'hall', code: 'HALL', defaultBay: 'T-02', floor: [7.2, 5.4], startPoint: { x: -3, z: -1.15, height: 1.1 }, scanPrefix: 'hall-' },
+  store: { ...store, key: 'store', code: '07', defaultBay: 'A3-2', floor: [12, 11], startPoint: { x: -2.8, z: -4.6, height: .25 }, scanPrefix: '' },
+};
+export const resolveSite = (key: string | null) => key === 'store' ? sites.store : sites.hall;
 export type Night = 'previous' | 'current';
 export type Stock = 'ok' | 'gap' | 'misplaced';
 export type Robot = 'humanoid' | 'cart';
 export type Frame = {
   id: string; bay: string; t: number; state: Stock; x: number; z: number; height: number; path: string;
 };
-export type Step = { title: string; detail: string; result: 'pass' | 'fail' | 'skipped'; evidence: string };
+export type Step = { title: string; detail: string; result: 'pass' | 'fail' | 'skipped'; evidence: string; simFrame?: string };
 export type Job =
   | { id: string; kind: 'scan'; night: Night; started: number }
   | { id: string; kind: 'robot'; night: Night; started: number; bay: string; robot: Robot };
 
-export const robots = {
-  humanoid: { name: 'Humanoid', width: .65, reach: 1.9 },
-  cart: { name: 'Restock cart', width: .95, reach: 1.35 },
-} as const;
+type Rollout = { steps: Step[]; route: Point[] };
+const rollouts = rolloutData.rollouts as Record<string, Record<Robot, Rollout> | undefined>;
+export const rolloutEngine = rolloutData.engine;
 export const states = { ok: 'Stocked', gap: 'Shelf gap', misplaced: 'Misplaced' } as const;
 export const labels = { previous: 'Last night', current: 'Tonight' } as const;
 export const stepDuration = 1400;
-export const startPoint = { x: -2.8, z: -4.6, height: .25 };
 
 export function parseReplay(text: string): Frame[] {
   return text.trim().split('\n').filter(Boolean).map(line => JSON.parse(line) as Frame);
@@ -31,7 +42,9 @@ export function changedBays(previous: Frame[], current: Frame[]) {
   return current.filter(frame => before.has(frame.bay) && before.get(frame.bay) !== frame.state);
 }
 
-export function verdict(bay: Bay, frame: Frame, robot: Robot): Step[] {
+export function verdict(bay: Bay, frame: Frame, robot: Robot, site = sites.store): Step[] {
+  if (bay.id !== frame.bay) return [];
+  if (site.key === 'store') return rollouts[frame.id]?.[robot].steps ?? [];
   const spec = robots[robot];
   const checks = [
     { title: 'Path clearance', detail: `${bay.aisleWidth.toFixed(2)} m aisle / ${spec.width.toFixed(2)} m required`, pass: bay.aisleWidth >= spec.width },
@@ -48,11 +61,14 @@ export function verdict(bay: Bay, frame: Frame, robot: Robot): Step[] {
 }
 
 export type Point = { x: number; z: number; height: number };
-export const robotPath = (bay: Bay): Point[] => [
-  { ...startPoint, height: 0 },
-  { x: bay.x + 1.2, z: -4.6, height: 0 },
-  { x: bay.x + 1.2, z: bay.z, height: 0 },
-];
+export function robotPath(frame: Frame, robot: Robot, site = sites.store): Point[] {
+  if (site.key === 'store') return rollouts[frame.id]?.[robot].route ?? [];
+  const bay = site.bays.find(bay => bay.id === frame.bay);
+  if (!bay) return [];
+  const origin = { ...site.startPoint, height: 0 };
+  if (bay.aisleWidth < robots[robot].width) return [origin];
+  return [origin, { x: bay.x, z: origin.z, height: 0 }, { x: bay.x, z: bay.z - 1.1, height: 0 }];
+}
 
 export function pointOnPath(path: Point[], fraction: number): Point {
   const position = Math.min(1, Math.max(0, fraction)) * (path.length - 1);

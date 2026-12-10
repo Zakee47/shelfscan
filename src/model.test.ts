@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import currentReplay from '../public/current.jsonl?raw';
 import previousReplay from '../public/previous.jsonl?raw';
-import { bays, changedBays, orbitPlacement, orbitRadius, parseReplay, pointOnPath, robotPath, sampleTimes, verdict } from './model';
+import hallCurrentReplay from '../public/hall-current.jsonl?raw';
+import hallPreviousReplay from '../public/hall-previous.jsonl?raw';
+import { changedBays, orbitPlacement, orbitRadius, parseReplay, pointOnPath, resolveSite, robotPath, sampleTimes, sites, verdict } from './model';
 
+const { bays } = sites.store;
 const current = parseReplay(currentReplay);
 const previous = parseReplay(previousReplay);
+const simImages = import.meta.glob('/public/mujoco/*.jpg', { query: '?url', import: 'default' });
 const scenario = (id: string) => ({ bay: bays.find(bay => bay.id === id)!, frame: current.find(frame => frame.bay === id)! });
 
 describe('seeded inspection', () => {
@@ -29,11 +33,54 @@ describe('seeded inspection', () => {
     expect(verdict(stocked.bay, stocked.frame, 'humanoid').map(step => step.result)).toEqual(['pass', 'pass', 'fail', 'skipped']);
   });
   it('routes via the cross aisle rather than cutting through a shelf', () => {
-    const { bay } = scenario('A3-2');
-    const path = robotPath(bay);
-    expect(pointOnPath(path, .25).z).toBe(path[0].z);
-    expect(pointOnPath(path, .75).x).toBe(bay.x + 1.2);
-    expect(pointOnPath(path, 1)).toEqual(path[2]);
+    const { bay, frame } = scenario('A3-2');
+    const path = robotPath(frame, 'humanoid');
+    const turn = path.findIndex(point => point.z > path[0].z + .05);
+    expect(turn).toBeGreaterThan(0);
+    expect(path[turn].x).toBeCloseTo(bay.x + .475 + bay.aisleWidth / 2, 1);
+    expect(pointOnPath(path, 1).z).toBeCloseTo(bay.z, 1);
+    const narrow = scenario('A2-1');
+    expect(pointOnPath(robotPath(narrow.frame, 'cart'), 1).z).toBeLessThan(narrow.bay.z - 1);
+    expect(pointOnPath(robotPath(narrow.frame, 'humanoid'), 1).z).toBeCloseTo(narrow.bay.z, 1);
+  });
+  it('links every generated step to its scan frame and every executed step to a simulator image', () => {
+    for (const frame of [...previous, ...current]) {
+      const bay = bays.find(bay => bay.id === frame.bay)!;
+      for (const robot of ['humanoid', 'cart'] as const) {
+        const steps = verdict(bay, frame, robot);
+        expect(steps).toHaveLength(4);
+        expect(robotPath(frame, robot).length).toBeGreaterThan(1);
+        for (const step of steps) {
+          expect(step.evidence).toBe(frame.id);
+          if (step.result === 'skipped') expect(step.simFrame).toBeUndefined();
+          else expect(simImages).toHaveProperty([`/public${step.simFrame}`]);
+        }
+      }
+    }
+  });
+});
+
+describe('event hall demo', () => {
+  const current = parseReplay(hallCurrentReplay);
+  const previous = parseReplay(hallPreviousReplay);
+  it('defaults to the hall and still supports the supermarket', () => {
+    expect(resolveSite(null)).toBe(sites.hall);
+    expect(resolveSite('hall')).toBe(sites.hall);
+    expect(resolveSite('store')).toBe(sites.store);
+  });
+  it('shows three tables, flags two changes and compares robots at the granola gap', () => {
+    for (const frames of [current, previous]) {
+      expect(frames.map(frame => frame.bay)).toEqual(sites.hall.bays.map(bay => bay.id));
+    }
+    expect(changedBays(previous, current).map(frame => frame.bay)).toEqual(['T-02', 'T-03']);
+    const bay = sites.hall.bays.find(bay => bay.id === sites.hall.defaultBay)!;
+    const frame = current.find(frame => frame.bay === bay.id)!;
+    const humanoid = verdict(bay, frame, 'humanoid', sites.hall);
+    expect(humanoid.map(step => step.result)).toEqual(['pass', 'pass', 'pass', 'pass']);
+    expect(humanoid.every(step => step.evidence === frame.id && !step.simFrame)).toBe(true);
+    expect(verdict(bay, frame, 'cart', sites.hall).map(step => step.result)).toEqual(['fail', 'skipped', 'skipped', 'skipped']);
+    expect(robotPath(frame, 'humanoid', sites.hall).at(-1)).toEqual({ x: bay.x, z: bay.z - 1.1, height: 0 });
+    expect(robotPath(frame, 'cart', sites.hall)).toEqual([{ ...sites.hall.startPoint, height: 0 }]);
   });
 });
 
