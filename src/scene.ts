@@ -135,7 +135,7 @@ export class TwinScene {
       this.camera.far = distance * 3;
       this.camera.updateProjectionMatrix();
       this.controls.target.set(0, height / 3, 0);
-      this.camera.position.copy(new THREE.Vector3(.55, .85, -1).setLength(distance).add(this.controls.target));
+      this.camera.position.copy(new THREE.Vector3(.35, .85, 1).setLength(distance).add(this.controls.target));
       this.controls.update();
       return;
     }
