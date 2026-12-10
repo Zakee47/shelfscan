@@ -251,3 +251,5 @@ label.file input{position:absolute;opacity:0;width:1px;height:1px}
 .intro .reel{max-width:1200px;margin:0 auto}
 .intro .intro-track{height:300vh}
 .intro .intro-cta{justify-content:center;margin-top:-20vh;padding-bottom:4vh}
+.intro .intro-cta{position:fixed;left:auto;right:4vw;bottom:3vh;margin:0;padding:0;justify-content:flex-end}
+.intro .intro-cta span{display:none}
