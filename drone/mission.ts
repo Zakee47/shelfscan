@@ -143,6 +143,7 @@ export function createMission(clipDir: string, adbArgs: (...args: string[]) => s
     async abort() {
       aborted = true;
       if (mission.state === 'flying' || mission.state === 'aborting') return;
+      if (mission.state !== 'failed' || !/failed/i.test(mission.step)) return;
       mission = { ...mission, state: 'aborting', step: 'Landing', error: '' };
       try {
         await land(await screenSize());
