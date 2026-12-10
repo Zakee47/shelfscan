@@ -44,6 +44,21 @@ $('app').innerHTML = controller ? `${header}
     <p id="status" class="status" role="status"></p><p class="footnote">Offline sync works between tabs in this browser. A live Supabase connection is required for phone-to-laptop sync. No commands steer a physical drone.</p>
   </main>` : `${header}
   <main class="dashboard">
+    <section class="walkthrough" aria-label="How Shelfscan works">
+      <div class="thesis"><div class="eyebrow"><i></i> THE THESIS</div>
+        <h2>Drones build world models of real stores and warehouses, so robots can be tested before they set foot inside.</h2>
+        <p class="subtitle">A DJI Neo 2 flies the space, Gemini turns its video into a 3D layout, and robots are trialled in that twin first. Supabase streams every scan and robot verdict live, each linked to the frame that proves it.</p></div>
+      <svg class="drone-art" viewBox="0 0 240 150" aria-hidden="true"><defs><linearGradient id="dg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#72e5c5" stop-opacity=".55"/><stop offset="1" stop-color="#72e5c5" stop-opacity="0"/></linearGradient></defs>
+<path d="M120 70 L62 148 H178 Z" fill="url(#dg)"/>
+<g stroke="#9fb4bf" stroke-width="5" stroke-linecap="round"><line x1="120" y1="58" x2="52" y2="30"/><line x1="120" y1="58" x2="188" y2="30"/><line x1="120" y1="58" x2="52" y2="86"/><line x1="120" y1="58" x2="188" y2="86"/></g>
+<g fill="#72e5c5" opacity=".85"><ellipse class="rotor" cx="52" cy="30" rx="30" ry="5"/><ellipse class="rotor" cx="188" cy="30" rx="30" ry="5"/><ellipse class="rotor" cx="52" cy="86" rx="30" ry="5"/><ellipse class="rotor" cx="188" cy="86" rx="30" ry="5"/></g>
+<rect x="92" y="42" width="56" height="32" rx="12" fill="#ecf4f5"/><rect x="108" y="70" width="24" height="12" rx="4" fill="#263744"/><circle cx="120" cy="77" r="4" fill="#72e5c5"/><circle cx="120" cy="54" r="3" fill="#ffc570"/></svg>
+      <ol class="steps-walk">
+        <li><svg viewBox="0 0 64 40" aria-hidden="true"><rect x="22" y="14" width="20" height="10" rx="4" fill="#ecf4f5"/><g stroke="#72e5c5" stroke-width="3"><line x1="8" y1="8" x2="24" y2="16"/><line x1="56" y1="8" x2="40" y2="16"/></g><path d="M32 24 L20 40 H44 Z" fill="#72e5c5" opacity=".35"/></svg><small>01 / FLY</small><b>Drone scans the room</b><span>Neo 2 footage from the phone becomes timestamped scan frames.</span></li>
+        <li><svg viewBox="0 0 64 40" aria-hidden="true"><path d="M8 28 L32 16 L56 28 L32 40 Z" fill="#263744" stroke="#72e5c5" stroke-width="2"/><rect x="22" y="20" width="8" height="6" fill="#ffc570"/><rect x="34" y="24" width="8" height="6" fill="#72e5c5"/></svg><small>02 / MODEL</small><b>Gemini builds the twin</b><span>Video and floor plan become a 3D layout; diffs flag gaps and changes.</span></li>
+        <li><svg viewBox="0 0 64 40" aria-hidden="true"><rect x="18" y="12" width="28" height="18" rx="4" fill="#ffc570"/><circle cx="24" cy="34" r="4" fill="#9fb4bf"/><circle cx="40" cy="34" r="4" fill="#9fb4bf"/><path d="M48 8 l4 4 l8 -8" stroke="#72e5c5" stroke-width="3" fill="none"/></svg><small>03 / ACT</small><b>Robots get verdicts</b><span>Robots are tested in MuJoCo before entering; verdicts stream over Supabase.</span></li>
+      </ol>
+    </section>
     <div class="intro"><div><div class="eyebrow"><i></i> ${site.key === 'hall' ? 'SUPERMARKET DEMO' : 'SUPERMARKET WORLD MODEL'} / SITE ${site.code}</div><h1>${site.name}<span>.</span></h1>
       <p class="subtitle">Drone scan replay, stock changes and evidence-linked robot trials.</p>${siteLinks}</div><div class="intro-tags"><span id="real-tag" class="tag real-tag" hidden></span><span class="tag sim-tag">◈ &nbsp; SIMULATED STOCK DATA</span></div></div>
     <div class="stats" aria-label="Scan summary">
