@@ -243,3 +243,11 @@ label.file input{position:absolute;opacity:0;width:1px;height:1px}
 .intro .intro-cta{position:sticky;bottom:3vh;z-index:2}
 .intro .reel-controls{pointer-events:none}
 .intro #reel-play{display:none}
+.walkthrough.intro{display:block}
+.intro .thesis{max-width:980px;margin:6vh auto 0;text-align:center}
+.intro .thesis .eyebrow{justify-content:center}
+.intro .drone-art{display:block;margin:2vh auto;max-width:300px}
+.intro .scroll-hint{margin:2vh 0 3vh}
+.intro .reel{max-width:1200px;margin:0 auto}
+.intro .intro-track{height:300vh}
+.intro .intro-cta{justify-content:center;margin-top:-20vh;padding-bottom:4vh}
