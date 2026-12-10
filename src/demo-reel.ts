@@ -61,7 +61,7 @@ export function startDemoReel() {
     const intro = document.getElementById('intro');
     if (intro?.classList.contains('intro')) {
       const range = intro.scrollHeight - intro.clientHeight;
-      const reelTop = root.offsetTop - intro.clientHeight * 0.03;
+      const reelTop = (intro.querySelector<HTMLElement>('.scroll-hint')?.offsetTop ?? 0);
       if (range > reelTop + 10) {
         const progress = Math.min(Math.max((intro.scrollTop - reelTop) / (range - reelTop), 0), 0.999);
         startedAt = now - progress * SCENE_MS * scenes.length;
