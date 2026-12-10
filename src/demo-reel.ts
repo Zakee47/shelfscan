@@ -1,5 +1,5 @@
 const scenes = [
-  { label: '01 / FLY', title: 'A drone scans the real store', caption: 'DJI Neo 2 sweeps every aisle and captures timestamped frames.' },
+  { label: '01 / FLY', title: 'A drone scans the real store', caption: 'A scan recording (Neo 2 flight or phone walk) is sampled into timestamped frames, one per table.' },
   { label: '02 / MODEL', title: 'Gemini builds the world model', caption: 'Frames and floor plan become a 3D twin; gaps are flagged.' },
   { label: '03 / TEST', title: 'Robots are tested in the twin', caption: 'MuJoCo rollouts try the task before a robot sets foot inside.' },
   { label: '04 / LIVE', title: 'Verdicts stream live via Supabase', caption: 'Every pass or fail links back to the frame that proves it.' },
@@ -15,9 +15,15 @@ const droneSvg = `<g class="reel-drone"><path class="reel-cone" d="M0 18 L-46 12
   <rect x="-20" y="-6" width="40" height="22" rx="8" fill="#ecf4f5"/><circle cx="0" cy="18" r="4" fill="#72e5c5"/></g>`;
 
 const sceneSvg = [
-  `<svg viewBox="0 0 800 300">${shelves('reel-shelf')}
-    <g class="reel-frames">${[0, 1, 2, 3, 4].map(i => `<rect style="--i:${i}" x="${120 + i * 120}" y="250" width="56" height="34" rx="4"/><text style="--i:${i}" x="${148 + i * 120}" y="272">F0${i + 1}</text>`).join('')}</g>
-    ${droneSvg}</svg>`,
+  `<svg viewBox="0 0 800 300"><rect class="rec-window" x="30" y="20" width="360" height="200" rx="10"/>
+    ${[0, 1, 2].map(i => `<rect class="reel-shelf" x="${80 + i * 105}" y="70" width="55" height="120" rx="4"/>`).join('')}
+    <rect class="rec-sweep" x="30" y="20" width="60" height="200"/>
+    <circle class="rec-dot" cx="52" cy="40" r="6"/><text class="rec-text" x="64" y="45">REC · SCAN RECORDING → FRAMES</text>
+    <text class="rec-text rec-time" x="372" y="210">00:00 → 00:04</text>
+    <rect class="rec-track" x="30" y="240" width="360" height="8" rx="4"/><rect class="rec-progress" x="30" y="240" width="360" height="8" rx="4"/>
+    ${[0, 1, 2].map(i => `<g class="rec-tick" style="--i:${i}"><line x1="${120 + i * 90}" y1="232" x2="${120 + i * 90}" y2="256"/><text x="${120 + i * 90}" y="274">0:0${i + 1}.${[1, 5, 3][i]}</text></g>`).join('')}
+    ${[0, 1, 2].map(i => `<g class="rec-shot" style="--i:${i};--dx:${-310 + i * 0}px"><rect x="430" y="${20 + i * 88}" width="112" height="76" rx="6"/><image href="/evidence/hall-current-T-0${i + 1}.svg" x="434" y="${24 + i * 88}" width="104" height="68" preserveAspectRatio="xMidYMid slice"/><text x="556" y="${52 + i * 88}">FRAME @ 0:0${i + 1}.${[1, 5, 3][i]}</text><text class="sub" x="556" y="${70 + i * 88}">TABLE T-0${i + 1} · extracted</text></g>`).join('')}
+    </svg>`,
   `<svg viewBox="0 0 800 300"><path class="reel-floor" d="M100 250 L400 290 L700 250 L400 210 Z"/>
     ${[0, 1, 2, 3].map(i => `<g class="reel-build" style="--i:${i}"><rect x="${170 + i * 130}" y="110" width="60" height="120" rx="4"/>${i === 2 ? `<rect class="reel-gap" x="${178 + i * 130}" y="150" width="44" height="26" rx="3"/>` : ''}</g>`).join('')}
     ${Array.from({ length: 18 }, (_, i) => `<circle class="reel-point" style="--i:${i};--x:${(i * 53) % 600 - 300}px;--y:${(i * 37) % 180 - 120}px" cx="400" cy="170" r="4"/>`).join('')}
