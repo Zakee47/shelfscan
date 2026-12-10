@@ -1,5 +1,7 @@
 {
   "name": "Event Hall",
+  "floor": [7.2, 5.4],
+  "startPoint": { "x": -3, "z": -1.15, "height": 1.1 },
   "bays": [
     {
       "id": "T-01",
