@@ -68,7 +68,7 @@ $('app').innerHTML = controller ? `${header}
             <p id="auto-step">Takes off, flies DJI's Circle QuickShot around the hall, lands, then loads the footage and runs the robot task.</p>
             <button id="fly" class="primary" disabled>✈ Fly scan (autonomous)</button>
             <button id="abort" class="danger" disabled>■ ABORT · land now (Esc)</button>
-            <div class="auto-cal"><button id="calibrate" class="outline" disabled>Calibrate DJI Fly</button><button id="cal-skip" class="outline" hidden>Skip</button><button id="cal-refresh" class="outline" hidden>↻ Screen</button></div>
+            <div class="auto-cal"><label class="height">Height <input id="height" type="number" min="1.2" max="6" step="0.5" value="3"> m</label><button id="calibrate" class="outline" disabled>Calibrate DJI Fly</button><button id="cal-skip" class="outline" hidden>Skip</button><button id="cal-refresh" class="outline" hidden>↻ Screen</button></div>
           </div>
           <label id="clips-label" hidden>Recorded on this laptop<select id="clips"><option value="">Choose a recording…</option></select></label>
           <label class="outline file">⬆ Upload clip or photo<input id="upload" type="file" accept="video/*,image/*"/></label>
@@ -108,8 +108,8 @@ let activeShot = -1;
 let pictureFrom: 'clip' | 'still' | undefined;
 type MissionStatus = {
   state: 'idle' | 'flying' | 'aborting' | 'done' | 'failed'; step: string; clip: string; error: string; started: number;
-  buttons: Record<string, { label: string }>; flySteps: string[]; abortSteps: string[];
-  calibration: { points: Record<string, [number, number] | null> }; missing: string[];
+  buttons: Record<string, { label: string }>; flySteps: string[]; abortSteps: string[]; calibrateSteps: string[];
+  calibration: { points: Record<string, [number, number] | null>; height?: number }; missing: string[];
 };
 let mission: MissionStatus | undefined;
 let calibrating: { ids: string[]; at: number; points: Record<string, [number, number] | null> } | undefined;
@@ -239,6 +239,9 @@ function renderMission(phone: boolean) {
   $<HTMLButtonElement>('fly').disabled = !phone || !mission || flying || !!calibrating;
   $<HTMLButtonElement>('abort').disabled = !phone || !mission;
   $<HTMLButtonElement>('calibrate').disabled = !phone || !mission || flying;
+  const height = $<HTMLInputElement>('height');
+  if (mission && document.activeElement !== height) height.value = String(mission.calibration.height ?? 3);
+  height.disabled = !mission || flying;
   $('auto-state').textContent = calibrating ? 'CALIBRATING' : mission ? mission.state.toUpperCase() : 'OFF';
   $('auto-state').className = `tag ${flying ? 'live' : ''}`;
   $('cal-skip').hidden = $('cal-refresh').hidden = !calibrating;
@@ -324,9 +327,14 @@ function setupFootage() {
   };
   $('calibrate').onclick = async () => {
     if (!mission) return;
-    calibrating = { ids: [...new Set([...mission.flySteps, ...mission.abortSteps])], at: 0, points: { ...mission.calibration.points } };
+    calibrating = { ids: mission.calibrateSteps, at: 0, points: { ...mission.calibration.points } };
     renderMission(true);
     await calibrationScreen().catch(error => showStatus(error.message));
+  };
+  $('height').onchange = async () => {
+    try { mission = await missionCall('/calibration', { height: +$<HTMLInputElement>('height').value }); showStatus(`Scan height ${mission.calibration.height} m`); }
+    catch (error) { showStatus(error instanceof Error ? error.message : 'Could not save height'); }
+    renderMission(true);
   };
   $('cal-skip').onclick = () => void nextCalibration(null);
   $('cal-refresh').onclick = () => void calibrationScreen().catch(error => showStatus(error.message));

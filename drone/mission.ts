@@ -3,13 +3,18 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-type Button = { label: string; hold: number; wait: number };
-export type Calibration = { points: Record<string, [number, number] | null>; waits?: Record<string, number> };
+type Button = { label: string; hold: number; wait: number; to?: string };
+export type Calibration = { points: Record<string, [number, number] | null>; waits?: Record<string, number>; height?: number; climbRate?: number };
+const takeoffHeight = 1.2;
 export type Mission = { state: 'idle' | 'flying' | 'aborting' | 'done' | 'failed'; step: string; clip: string; error: string; started: number };
 
 export const buttons: Record<string, Button> = {
   takeoff: { label: 'Take-off button', hold: 0, wait: 1.5 },
   'takeoff-confirm': { label: 'Hold-to-take-off button', hold: 1800, wait: 7 },
+  climb: { label: 'Left stick, centre (climb to scan height)', hold: 0, wait: 1.5, to: 'climb-to' },
+  'climb-to': { label: 'Left stick, pushed fully up', hold: 0, wait: 0 },
+  tilt: { label: 'Gimbal tilt: where to start the drag (skip if not needed)', hold: 800, wait: 1.5, to: 'tilt-to' },
+  'tilt-to': { label: 'Gimbal tilt: where the drag ends (camera pointing down)', hold: 0, wait: 0 },
   mode: { label: 'Shooting mode / QuickShots button', hold: 0, wait: 1.5 },
   circle: { label: 'Circle QuickShot', hold: 0, wait: 1.5 },
   subject: { label: 'Subject to circle (middle of the hall)', hold: 0, wait: 1.5 },
@@ -18,8 +23,10 @@ export const buttons: Record<string, Button> = {
   land: { label: 'Land button', hold: 0, wait: 1.5 },
   'land-confirm': { label: 'Hold-to-land button', hold: 1800, wait: 10 },
 };
-export const flySteps = ['takeoff', 'takeoff-confirm', 'mode', 'circle', 'subject', 'go', 'land', 'land-confirm'];
+export const flySteps = ['takeoff', 'takeoff-confirm', 'climb', 'tilt', 'mode', 'circle', 'subject', 'go', 'land', 'land-confirm'];
 export const abortSteps = ['stop', 'land', 'land-confirm'];
+export const calibrateSteps = [...new Set([...flySteps, ...abortSteps].flatMap(id => buttons[id].to ? [id, buttons[id].to!] : [id]))];
+export const climbSeconds = ({ height = 3, climbRate = 1 }: Calibration) => Math.max(0, (height - takeoffHeight) / climbRate);
 
 export function createMission(clipDir: string, adbArgs: (...args: string[]) => string[]) {
   const calibrationFile = join(clipDir, 'neo-calibration.json');
@@ -27,8 +34,8 @@ export function createMission(clipDir: string, adbArgs: (...args: string[]) => s
   let aborted = false;
   let recorder: ChildProcess | undefined;
 
-  const adb = (args: string[]) => new Promise<Buffer>((done, fail) =>
-    execFile('adb', adbArgs(...args), { encoding: 'buffer', timeout: 15000, maxBuffer: 16 * 1024 * 1024 }, (error, out) => error ? fail(error) : done(out)));
+  const adb = (args: string[], timeout = 15000) => new Promise<Buffer>((done, fail) =>
+    execFile('adb', adbArgs(...args), { encoding: 'buffer', timeout, maxBuffer: 16 * 1024 * 1024 }, (error, out) => error ? fail(error) : done(out)));
   const calibration = (): Calibration => {
     try { return JSON.parse(readFileSync(calibrationFile, 'utf8')); } catch { return { points: {} }; }
   };
@@ -41,12 +48,16 @@ export function createMission(clipDir: string, adbArgs: (...args: string[]) => s
     return { w: png.readUInt32BE(16), h: png.readUInt32BE(20) };
   }
   async function press(id: string, size: { w: number; h: number }, interruptible: boolean) {
-    const { points, waits = {} } = calibration();
+    const cal = calibration();
+    const { points, waits = {} } = cal;
+    const button = buttons[id];
     const point = points[id];
-    mission.step = buttons[id].label;
-    if (point) {
-      const [x, y] = [Math.round(point[0] * size.w), Math.round(point[1] * size.h)].map(String);
-      await adb(buttons[id].hold ? ['shell', 'input', 'swipe', x, y, x, y, String(buttons[id].hold)] : ['shell', 'input', 'tap', x, y]);
+    const end = button.to ? points[button.to] : point;
+    const hold = id === 'climb' ? Math.round(climbSeconds(cal) * 1000) : button.hold;
+    mission.step = id === 'climb' ? `Climbing to ${cal.height ?? 3} m` : button.label;
+    if (point && end && !(id === 'climb' && !hold)) {
+      const xy = (p: [number, number]) => [Math.round(p[0] * size.w), Math.round(p[1] * size.h)].map(String);
+      await adb(hold || button.to ? ['shell', 'input', 'swipe', ...xy(point), ...xy(end), String(Math.max(hold, 300))] : ['shell', 'input', 'tap', ...xy(point)], hold + 15000);
     }
     await sleep(waits[id] ?? buttons[id].wait, interruptible);
   }
@@ -100,22 +111,26 @@ export function createMission(clipDir: string, adbArgs: (...args: string[]) => s
   return {
     status: () => {
       const { points } = calibration();
-      const missing = [...new Set([...flySteps, ...abortSteps])].filter(id => !(id in points));
-      return { ...mission, buttons, flySteps, abortSteps, calibration: calibration(), missing };
+      const missing = calibrateSteps.filter(id => !(id in points));
+      return { ...mission, buttons, flySteps, abortSteps, calibrateSteps, calibration: calibration(), missing };
     },
-    saveCalibration(input: Calibration) {
+    saveCalibration(input: Partial<Calibration>) {
+      const saved = calibration();
+      const height = Number(input.height ?? saved.height ?? 3);
+      if (!(height >= takeoffHeight && height <= 6)) throw new Error(`Scan height must be ${takeoffHeight}-6 m.`);
+      if (!input.points) return writeFileSync(calibrationFile, JSON.stringify({ ...saved, height }, null, 2));
       const points: Calibration['points'] = {};
-      for (const [id, point] of Object.entries(input.points ?? {})) {
+      for (const [id, point] of Object.entries(input.points)) {
         if (!(id in buttons)) continue;
         points[id] = Array.isArray(point) && point.length === 2 && point.every(v => typeof v === 'number' && v >= 0 && v <= 1) ? [point[0], point[1]] : null;
       }
       mkdirSync(clipDir, { recursive: true });
-      writeFileSync(calibrationFile, JSON.stringify({ ...calibration(), points }, null, 2));
+      writeFileSync(calibrationFile, JSON.stringify({ ...saved, height, points }, null, 2));
     },
     start() {
       if (mission.state === 'flying' || mission.state === 'aborting') throw new Error('A scan is already flying.');
       const { points } = calibration();
-      const missing = [...new Set([...flySteps, ...abortSteps])].filter(id => !(id in points));
+      const missing = calibrateSteps.filter(id => !(id in points));
       if (missing.length) throw new Error(`Calibrate DJI Fly first (${missing.length} buttons not set).`);
       if (!abortSteps.some(id => points[id])) throw new Error('Calibrate the Land buttons so Abort can land the drone.');
       aborted = false;
