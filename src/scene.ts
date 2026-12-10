@@ -1,0 +1,196 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { bays, type Frame, type Point, type Robot, type Stock } from './model';
+
+const palette = { ok: 0x55e4bd, gap: 0xffc570, misplaced: 0xff829b };
+const vec = ({ x, z, height }: Point) => new THREE.Vector3(x, height, z);
+
+export class TwinScene {
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(37, 1, .1, 100);
+  private renderer: THREE.WebGLRenderer;
+  private controls: OrbitControls;
+  private raycaster = new THREE.Raycaster();
+  private hits: THREE.Mesh[] = [];
+  private shelves = new Map<string, { marker: THREE.Mesh<THREE.BoxGeometry, THREE.MeshStandardMaterial>; goods: THREE.Group; label: HTMLElement }>();
+  private drone = new THREE.Group();
+  private humanoid = new THREE.Group();
+  private cart = new THREE.Group();
+  private parcel: THREE.Mesh;
+  private line?: THREE.Line;
+
+  constructor(private host: HTMLElement, onBay: (id: string) => void) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.domElement.setAttribute('aria-label', 'Interactive 3D supermarket floor');
+    host.prepend(this.renderer.domElement);
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = true;
+    this.controls.maxPolarAngle = Math.PI * .46;
+    this.controls.minDistance = 7;
+    this.controls.maxDistance = 33;
+    this.reset();
+    this.scene.add(new THREE.HemisphereLight(0xd5eaff, 0x283e40, 2.2));
+    const sun = new THREE.DirectionalLight(0xffffff, 2.35);
+    sun.position.set(-5, 14, 8);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10 });
+    sun.shadow.bias = -.001;
+    this.scene.add(sun);
+    this.box(this.scene, new THREE.Vector3(0, -.27, 0), [12, .46, 11], 0x243745);
+    this.box(this.scene, new THREE.Vector3(0, -.07, 0), [11.9, .12, 10.9], 0x354956);
+    const grid = new THREE.GridHelper(10.75, 22, 0x556677, 0x415663);
+    grid.position.y = .007;
+    this.scene.add(grid);
+    for (const x of [-5.55, 5.55]) this.box(this.scene, new THREE.Vector3(x, .13, 0), [.07, .26, 10.8], 0x506677);
+
+    const labels = document.createElement('div');
+    labels.className = 'model-labels';
+    host.append(labels);
+    bays.forEach((bay, index) => {
+      const shelf = new THREE.Group();
+      shelf.position.set(bay.x, 0, bay.z);
+      this.scene.add(shelf);
+      this.box(shelf, new THREE.Vector3(-.42, 1.05, 0), [.12, 2.1, 1.93], 0x485763);
+      for (const z of [-.93, .93])
+        for (const x of [-.45, .43]) this.box(shelf, new THREE.Vector3(x, 1.07, z), [.07, 2.14, .07], 0x728592);
+      for (const y of [.19, .73, 1.27, 1.82]) {
+        this.box(shelf, new THREE.Vector3(0, y, 0), [.95, .08, 1.92], 0x6c8390);
+        this.box(shelf, new THREE.Vector3(.49, y, 0), [.027, .06, 1.86], 0xb0bdbe);
+      }
+      const goods = new THREE.Group();
+      shelf.add(goods);
+      const colors = [0x7fa298, 0xb5a278, 0x798fad, 0xa98281];
+      for (let row = 0; row < 3; row++) for (let col = 0; col < 5; col++) {
+        const color = colors[(index + row) % colors.length];
+        this.box(goods, new THREE.Vector3(.06, .39 + row * .54, -.65 + col * .32), [.54, .31, .25], color);
+      }
+      const marker = this.box(shelf, new THREE.Vector3(.52, 1.86, 0), [.065, .13, 1.76], palette.ok);
+      marker.material.emissive.setHex(palette.ok);
+      marker.material.emissiveIntensity = .3;
+      const target = new THREE.Mesh(new THREE.BoxGeometry(1, 2.1, 1.95), new THREE.MeshBasicMaterial({ visible: false }));
+      target.position.y = 1.05;
+      target.userData.bay = bay.id;
+      shelf.add(target);
+      this.hits.push(target);
+      const label = document.createElement('span');
+      label.textContent = bay.id;
+      labels.append(label);
+      this.shelves.set(bay.id, { marker, goods, label });
+    });
+    this.box(this.drone, new THREE.Vector3(), [.41, .14, .28], 0x9aeddb);
+    for (const x of [-.27, .27]) for (const z of [-.25, .25]) {
+      const rotor = new THREE.Mesh(new THREE.TorusGeometry(.145, .022, 8, 24), new THREE.MeshStandardMaterial({ color: 0x67e4c0, emissive: 0x398b70 }));
+      rotor.rotation.x = Math.PI / 2;
+      rotor.position.set(x, 0, z);
+      this.drone.add(rotor);
+    }
+    this.box(this.humanoid, new THREE.Vector3(0, .98, 0), [.39, .48, .23], 0xffc875);
+    this.box(this.humanoid, new THREE.Vector3(0, 1.34, 0), [.22, .22, .23], 0xe8e9db);
+    for (const x of [-.14, .14]) this.box(this.humanoid, new THREE.Vector3(x, .38, 0), [.14, .7, .2], 0xc1c8c6);
+    for (const x of [-.28, .28]) this.box(this.humanoid, new THREE.Vector3(x, .92, .04), [.13, .44, .14], 0xd5a76d);
+    this.box(this.cart, new THREE.Vector3(0, .32, 0), [.66, .23, .71], 0xffc875);
+    this.box(this.cart, new THREE.Vector3(0, .58, -.22), [.44, .54, .09], 0x91aab2);
+    for (const x of [-.27, .27]) for (const z of [-.24, .24]) this.box(this.cart, new THREE.Vector3(x, .15, z), [.17, .25, .2], 0x18262f);
+    this.parcel = this.box(this.scene, new THREE.Vector3(), [.33, .28, .24], 0xffcd7e);
+    this.scene.add(this.drone, this.humanoid, this.cart);
+    this.setDrone();
+    this.setRobot();
+    this.setPlacement();
+    let down = { x: 0, y: 0 };
+    const canvas = this.renderer.domElement;
+    canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; });
+    canvas.addEventListener('click', e => {
+      if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return;
+      const rect = canvas.getBoundingClientRect();
+      this.raycaster.setFromCamera(new THREE.Vector2((e.clientX - rect.left) / rect.width * 2 - 1, 1 - (e.clientY - rect.top) / rect.height * 2), this.camera);
+      const hit = this.raycaster.intersectObjects(this.hits)[0];
+      if (hit) onBay(hit.object.userData.bay);
+    });
+    new ResizeObserver(() => this.resize()).observe(host);
+    this.resize();
+    this.renderer.setAnimationLoop(() => this.draw());
+  }
+
+  reset() {
+    this.camera.position.set(11.1, 14, 13.3);
+    this.controls.target.set(0, .44, 0);
+    this.controls.update();
+  }
+
+  private box(parent: THREE.Object3D, position: THREE.Vector3, size: [number, number, number], color: number) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), new THREE.MeshStandardMaterial({ color, roughness: .8 }));
+    mesh.position.copy(position);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+    return mesh;
+  }
+
+  private resize() {
+    const { clientWidth: width, clientHeight: height } = this.host;
+    if (!width || !height) return;
+    this.camera.aspect = width / height;
+    this.camera.fov = width < 580 ? 48 : 37;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(width, height);
+  }
+
+  private draw() {
+    this.controls.update();
+    for (const bay of bays) {
+      const p = new THREE.Vector3(bay.x, 2.25, bay.z).project(this.camera);
+      const label = this.shelves.get(bay.id)!.label;
+      label.style.transform = `translate(${(p.x + 1) * this.host.clientWidth / 2}px,${(1 - p.y) * this.host.clientHeight / 2}px) translate(-50%, -50%)`;
+    }
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  setShelves(frames: Frame[], selected: string, onlyChanges: boolean, changed: Set<string>) {
+    const lookup = new Map(frames.map(frame => [frame.bay, frame.state]));
+    for (const [id, { marker, goods, label }] of this.shelves) {
+      const state: Stock | undefined = lookup.get(id);
+      const isSelected = id === selected;
+      const color = state && (!onlyChanges || changed.has(id)) ? palette[state] : 0x566d79;
+      marker.material.color.setHex(color);
+      marker.material.emissive.setHex(color);
+      marker.material.emissiveIntensity = isSelected ? .9 : .28;
+      goods.children.forEach((good, idx) => {
+        good.visible = state !== 'gap' || idx < 6 || idx > 8;
+        good.position.x = state === 'misplaced' && idx === 7 ? .26 : .06;
+      });
+      label.className = isSelected ? 'selected' : '';
+    }
+  }
+
+  setRoute(points: Point[], robot = false) {
+    if (this.line) {
+      this.scene.remove(this.line);
+      this.line.geometry.dispose();
+      (this.line.material as THREE.Material).dispose();
+    }
+    const geometry = new THREE.BufferGeometry().setFromPoints(points.map(p => vec({ ...p, height: robot ? .045 : p.height })));
+    this.line = new THREE.Line(geometry, new THREE.LineDashedMaterial({ color: robot ? 0xffc570 : 0x63dfc2, dashSize: .17, gapSize: .11, transparent: true, opacity: .72 }));
+    this.line.computeLineDistances();
+    this.scene.add(this.line);
+  }
+
+  setDrone(position?: Point) {
+    this.drone.visible = !!position;
+    if (position) this.drone.position.copy(vec(position));
+  }
+
+  setRobot(robot?: Robot, position?: Point) {
+    this.humanoid.visible = robot === 'humanoid';
+    this.cart.visible = robot === 'cart';
+    if (position && robot) (robot === 'humanoid' ? this.humanoid : this.cart).position.copy(vec(position));
+  }
+
+  setPlacement(bay?: typeof bays[number]) {
+    this.parcel.visible = !!bay;
+    if (bay) this.parcel.position.set(bay.x + .17, bay.height + .12, bay.z);
+  }
+}
