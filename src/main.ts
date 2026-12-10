@@ -1,6 +1,5 @@
-import store from './store.json';
 import {
-  bays, changedBays, labels, parseReplay, pointOnPath, robotPath, robots, startPoint, states, stepDuration, verdict,
+  changedBays, labels, parseReplay, pointOnPath, resolveSite, robotPath, robots, states, stepDuration, verdict,
   type Frame, type Job, type Night, type Robot, type Step,
 } from './model';
 import { connectSession, type Session } from './session';
@@ -8,21 +7,28 @@ import './style.css';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const controller = location.pathname.replace(/\/$/, '') === '/controller';
+const site = resolveSite(new URLSearchParams(location.search).get('site'));
+const { bays, startPoint } = site;
+const route = controller ? '/controller' : '/';
+const siteLinks = `<nav class="site-links" aria-label="Demo site">
+  <a class="outline" href="${route}?site=hall" ${site.key === 'hall' ? 'aria-current="page"' : ''}>Event hall</a>
+  <a class="outline" href="${route}?site=store" ${site.key === 'store' ? 'aria-current="page"' : ''}>Supermarket</a></nav>`;
+document.title = `Shelfscan — ${site.name}`;
 const mark = '<span class="brand-icon" aria-hidden="true">▣</span><span>Shelfscan<span class="brand-dot">.</span><small>SPATIAL SYSTEMS</small></span>';
 const selectMarkup = `
   <label>Robot<select id="robot"><option value="humanoid">Humanoid</option><option value="cart">Restock cart</option></select></label>
-  <label>Target bay<select id="task">${bays.map(b => `<option value="${b.id}" ${b.id === 'A3-2' ? 'selected' : ''}>${b.id} · ${b.product}</option>`).join('')}</select></label>`;
+  <label>${site.key === 'hall' ? 'Target table' : 'Target bay'}<select id="task">${bays.map(b => `<option value="${b.id}" ${b.id === site.defaultBay ? 'selected' : ''}>${b.id} · ${b.product}</option>`).join('')}</select></label>`;
 const nightMarkup = '<label>Scan baseline<select id="night"><option value="current">Tonight</option><option value="previous">Last night</option></select></label>';
 const header = `
   <header class="top"><a class="brand" href="/" aria-label="Shelfscan dashboard">${mark}</a>
     <div class="top-right"><span id="connection" class="connection">Connecting…</span>
-    <a class="outline" href="${controller ? '/' : '/controller'}">${controller ? '← Open dashboard' : 'Phone controller ↗'}</a></div>
+    <a class="outline" href="${controller ? '/' : '/controller'}?site=${site.key}">${controller ? '← Open dashboard' : 'Phone controller ↗'}</a></div>
   </header>`;
 
 $('app').innerHTML = controller ? `${header}
   <main class="controller">
-    <div class="eyebrow"><i></i> FIELD CONSOLE / 07</div><h1>Phone controller</h1>
-    <p class="subtitle">Start a simulated patrol or robot rollout on the big-screen twin.</p>
+    <div class="eyebrow"><i></i> FIELD CONSOLE / ${site.code}</div><h1>Phone controller</h1>
+    <p class="subtitle">Start a simulated patrol or robot rollout for ${site.name}.</p>${siteLinks}
     <section class="panel command-stack"><div class="panel-heading"><div><div class="eyebrow">01 / SCAN</div><h2>Drone replay</h2></div><span class="tag">SIMULATION ONLY</span></div>
       ${nightMarkup}<button id="scan" class="primary">▶ Start scan replay</button>
     </section>
@@ -32,20 +38,20 @@ $('app').innerHTML = controller ? `${header}
     <p id="status" class="status" role="status"></p><p class="footnote">Offline sync works between tabs in this browser. A live Supabase connection is required for phone-to-laptop sync. No commands steer a physical drone.</p>
   </main>` : `${header}
   <main class="dashboard">
-    <div class="intro"><div><div class="eyebrow"><i></i> SUPERMARKET WORLD MODEL / SITE 07</div><h1>${store.name}<span>.</span></h1>
-      <p class="subtitle">Drone scan replay, shelf changes and evidence-linked robot trials.</p></div><span class="tag sim-tag">◈ &nbsp; SIMULATION DATA</span></div>
+    <div class="intro"><div><div class="eyebrow"><i></i> ${site.key === 'hall' ? 'SUPERMARKET DEMO' : 'SUPERMARKET WORLD MODEL'} / SITE ${site.code}</div><h1>${site.name}<span>.</span></h1>
+      <p class="subtitle">Drone scan replay, stock changes and evidence-linked robot trials.</p>${siteLinks}</div><span class="tag sim-tag">◈ &nbsp; SIMULATION DATA</span></div>
     <div class="stats" aria-label="Scan summary">
-      <div><small>01 / COVERAGE</small><strong id="coverage">—</strong><span>Bays observed</span></div>
+      <div><small>01 / COVERAGE</small><strong id="coverage">—</strong><span>${site.key === 'hall' ? 'Tables observed' : 'Bays observed'}</span></div>
       <div><small>02 / STOCK</small><strong id="gaps" class="amber">—</strong><span>Shelf gaps</span></div>
       <div><small>03 / DIFF</small><strong id="changes" class="mint">—</strong><span>Changes since last night</span></div>
     </div>
     <div class="workspace">
       <section class="panel twin">
         <div class="panel-heading"><div><div class="eyebrow">LIVE WORKSPACE</div><h2>Digital twin</h2></div><button id="reset-view" class="outline">↺ Reset view</button></div>
-        <div id="model"><div class="viewport-label">SITE_07 <span> / </span> MODEL SPACE</div><div id="scene-error" role="status"></div>
+        <div id="model"><div class="viewport-label">SITE_${site.code} <span> / </span> MODEL SPACE</div><div id="scene-error" role="status"></div>
           <div class="legend"><span class="mint">●</span> Stocked <span class="amber">●</span> Gap <span class="rose">●</span> Misplaced</div></div>
         <div class="model-toolbar">${nightMarkup}<label class="check"><input id="diff" type="checkbox"/> Highlight changes</label><button id="scan" class="primary">▶ Replay scan</button></div>
-        <div class="timeline"><span id="scan-tag">READY</span><input id="scrub" aria-label="Scrub drone replay" type="range" min="0" max="11400" value="0"/><span id="scan-time">00.0 s</span></div>
+        <div class="timeline"><span id="scan-tag">READY</span><input id="scrub" aria-label="Scrub drone replay" type="range" min="0" value="0"/><span id="scan-time">00.0 s</span></div>
         <div class="bay-strip" id="bay-strip" aria-label="Select a shelf bay"></div>
       </section>
       <aside class="panel evidence">
@@ -63,11 +69,11 @@ $('app').innerHTML = controller ? `${header}
       <div id="steps" class="steps"><p>Compare two robots on the same restock task. Each verdict points to the observation used by the model.</p></div>
     </section>
     <p id="status" class="status" role="status"></p>
-    <footer><span>SHELFSCAN / MARKET NO. 07</span><span>Seeded geometry and synthetic imagery · Not a flight or safety assessment</span></footer>
+    <footer><span>SHELFSCAN / ${site.name.toUpperCase()}</span><span>Seeded geometry and synthetic imagery · Not a flight or safety assessment</span></footer>
   </main>`;
 
 let night: Night = 'current';
-let selected = 'A3-2';
+let selected = site.defaultBay;
 let job: Job | undefined;
 let session: Session;
 let scene: import('./scene').TwinScene | undefined;
@@ -159,7 +165,7 @@ function tick() {
     const index = Math.min(steps.length, Math.floor(elapsed / stepDuration));
     const runBay = job.bay;
     const bay = bays.find(b => b.id === runBay)!;
-    const path = robotPath(bay);
+    const path = robotPath(bay, site);
     scene?.setRobot(job.robot, pointOnPath(path, steps[0].result === 'fail' ? 0 : elapsed / stepDuration));
     running = index < steps.length;
     if (!running) $<HTMLInputElement>('scrub').disabled = false;
@@ -199,7 +205,7 @@ function receive(next: Job) {
     const bay = bays.find(b => b.id === next.bay)!;
     steps = verdict(bay, observeFrame(), next.robot);
     scene?.setDrone();
-    const path = robotPath(bay);
+    const path = robotPath(bay, site);
     scene?.setRoute(steps[0].result === 'fail' ? path.slice(0, 1) : path, true);
   }
   tick();
@@ -221,7 +227,7 @@ async function start(kind: Job['kind']) {
 
 async function main() {
   const [previous, current] = await Promise.all((['previous', 'current'] as const).map(async id => {
-    const response = await fetch(`/${id}.jsonl`);
+    const response = await fetch(`/${site.scanPrefix}${id}.jsonl`);
     if (!response.ok) throw new Error(`Scan fixture unavailable (${response.status})`);
     return parseReplay(await response.text());
   }));
@@ -229,12 +235,13 @@ async function main() {
   if (!controller) {
     try {
       const { TwinScene } = await import('./scene');
-      scene = new TwinScene($('model'), selectBay);
+      scene = new TwinScene($('model'), site, selectBay);
       scene.setRoute([startPoint, ...current]);
     } catch {
       $('scene-error').textContent = '3D needs WebGL. Select a bay below to inspect the evidence.';
     }
     renderEvidence();
+    $<HTMLInputElement>('scrub').max = String(current.at(-1)!.t);
     $('reset-view').onclick = () => scene?.reset();
     $('diff').onchange = renderEvidence;
     for (const id of ['bay-strip', 'changed-bays']) $(id).onclick = e => {
@@ -272,7 +279,7 @@ async function main() {
     renderEvidence();
   };
   $<HTMLButtonElement>('scan').disabled = $<HTMLButtonElement>('run').disabled = true;
-  session = await connectSession(receive, state => { $('connection').textContent = state; });
+  session = await connectSession(site, [...previous, ...current].map(frame => frame.id), receive, state => { $('connection').textContent = state; });
   $('scan').onclick = () => void start('scan');
   $('run').onclick = () => void start('robot');
   $<HTMLButtonElement>('scan').disabled = $<HTMLButtonElement>('run').disabled = false;

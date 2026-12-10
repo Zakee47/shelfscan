@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { bays, type Frame, type Point, type Robot, type Stock } from './model';
+import type { Bay, Frame, Point, Robot, Site, Stock } from './model';
 
 const palette = { ok: 0x55e4bd, gap: 0xffc570, misplaced: 0xff829b };
 const vec = ({ x, z, height }: Point) => new THREE.Vector3(x, height, z);
@@ -19,17 +19,17 @@ export class TwinScene {
   private parcel: THREE.Mesh;
   private line?: THREE.Line;
 
-  constructor(private host: HTMLElement, onBay: (id: string) => void) {
+  constructor(private host: HTMLElement, private site: Site, onBay: (id: string) => void) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.domElement.setAttribute('aria-label', 'Interactive 3D supermarket floor');
+    this.renderer.domElement.setAttribute('aria-label', `Interactive 3D ${site.name} floor`);
     host.prepend(this.renderer.domElement);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.maxPolarAngle = Math.PI * .46;
-    this.controls.minDistance = 7;
+    this.controls.minDistance = site.key === 'hall' ? 4 : 7;
     this.controls.maxDistance = 33;
     this.reset();
     this.scene.add(new THREE.HemisphereLight(0xd5eaff, 0x283e40, 2.2));
@@ -40,39 +40,53 @@ export class TwinScene {
     Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10 });
     sun.shadow.bias = -.001;
     this.scene.add(sun);
-    this.box(this.scene, new THREE.Vector3(0, -.27, 0), [12, .46, 11], 0x243745);
-    this.box(this.scene, new THREE.Vector3(0, -.07, 0), [11.9, .12, 10.9], 0x354956);
-    const grid = new THREE.GridHelper(10.75, 22, 0x556677, 0x415663);
+    const [width, depth] = site.floor;
+    this.box(this.scene, new THREE.Vector3(0, -.27, 0), [width, .46, depth], 0x243745);
+    this.box(this.scene, new THREE.Vector3(0, -.07, 0), [width - .1, .12, depth - .1], 0x354956);
+    const grid = new THREE.GridHelper(depth - .25, Math.round(depth * 2), 0x556677, 0x415663);
     grid.position.y = .007;
     this.scene.add(grid);
-    for (const x of [-5.55, 5.55]) this.box(this.scene, new THREE.Vector3(x, .13, 0), [.07, .26, 10.8], 0x506677);
+    for (const x of [-(width / 2 - .45), width / 2 - .45]) this.box(this.scene, new THREE.Vector3(x, .13, 0), [.07, .26, depth - .2], 0x506677);
 
     const labels = document.createElement('div');
     labels.className = 'model-labels';
     host.append(labels);
-    bays.forEach((bay, index) => {
+    site.bays.forEach((bay, index) => {
       const shelf = new THREE.Group();
       shelf.position.set(bay.x, 0, bay.z);
       this.scene.add(shelf);
-      this.box(shelf, new THREE.Vector3(-.42, 1.05, 0), [.12, 2.1, 1.93], 0x485763);
-      for (const z of [-.93, .93])
-        for (const x of [-.45, .43]) this.box(shelf, new THREE.Vector3(x, 1.07, z), [.07, 2.14, .07], 0x728592);
-      for (const y of [.19, .73, 1.27, 1.82]) {
-        this.box(shelf, new THREE.Vector3(0, y, 0), [.95, .08, 1.92], 0x6c8390);
-        this.box(shelf, new THREE.Vector3(.49, y, 0), [.027, .06, 1.86], 0xb0bdbe);
-      }
       const goods = new THREE.Group();
       shelf.add(goods);
       const colors = [0x7fa298, 0xb5a278, 0x798fad, 0xa98281];
-      for (let row = 0; row < 3; row++) for (let col = 0; col < 5; col++) {
-        const color = colors[(index + row) % colors.length];
-        this.box(goods, new THREE.Vector3(.06, .39 + row * .54, -.65 + col * .32), [.54, .31, .25], color);
+      let marker: THREE.Mesh<THREE.BoxGeometry, THREE.MeshStandardMaterial>;
+      let targetSize: [number, number, number];
+      if (site.key === 'hall') {
+        this.box(shelf, new THREE.Vector3(0, bay.height - .035, 0), [1.8, .07, .75], 0x8499a3);
+        for (const x of [-.8, .8]) for (const z of [-.3, .3])
+          this.box(shelf, new THREE.Vector3(x, bay.height / 2, z), [.07, bay.height, .07], 0x718692);
+        for (let col = 0; col < 4; col++)
+          this.box(goods, new THREE.Vector3(-.63 + col * .42, bay.height + .14, 0), [.25, .28, .29], colors[index]);
+        marker = this.box(shelf, new THREE.Vector3(0, bay.height - .045, -.39), [1.75, .09, .05], palette.ok);
+        targetSize = [1.8, 1.08, .8];
+      } else {
+        this.box(shelf, new THREE.Vector3(-.42, 1.05, 0), [.12, 2.1, 1.93], 0x485763);
+        for (const z of [-.93, .93])
+          for (const x of [-.45, .43]) this.box(shelf, new THREE.Vector3(x, 1.07, z), [.07, 2.14, .07], 0x728592);
+        for (const y of [.19, .73, 1.27, 1.82]) {
+          this.box(shelf, new THREE.Vector3(0, y, 0), [.95, .08, 1.92], 0x6c8390);
+          this.box(shelf, new THREE.Vector3(.49, y, 0), [.027, .06, 1.86], 0xb0bdbe);
+        }
+        for (let row = 0; row < 3; row++) for (let col = 0; col < 5; col++) {
+          const color = colors[(index + row) % colors.length];
+          this.box(goods, new THREE.Vector3(.06, .39 + row * .54, -.65 + col * .32), [.54, .31, .25], color);
+        }
+        marker = this.box(shelf, new THREE.Vector3(.52, 1.86, 0), [.065, .13, 1.76], palette.ok);
+        targetSize = [1, 2.1, 1.95];
       }
-      const marker = this.box(shelf, new THREE.Vector3(.52, 1.86, 0), [.065, .13, 1.76], palette.ok);
       marker.material.emissive.setHex(palette.ok);
       marker.material.emissiveIntensity = .3;
-      const target = new THREE.Mesh(new THREE.BoxGeometry(1, 2.1, 1.95), new THREE.MeshBasicMaterial({ visible: false }));
-      target.position.y = 1.05;
+      const target = new THREE.Mesh(new THREE.BoxGeometry(...targetSize), new THREE.MeshBasicMaterial({ visible: false }));
+      target.position.y = targetSize[1] / 2;
       target.userData.bay = bay.id;
       shelf.add(target);
       this.hits.push(target);
@@ -116,7 +130,8 @@ export class TwinScene {
   }
 
   reset() {
-    this.camera.position.set(11.1, 14, 13.3);
+    if (this.site.key === 'hall') this.camera.position.set(4.5, 7.5, -8.7);
+    else this.camera.position.set(11.1, 14, 13.3);
     this.controls.target.set(0, .44, 0);
     this.controls.update();
   }
@@ -141,8 +156,8 @@ export class TwinScene {
 
   private draw() {
     this.controls.update();
-    for (const bay of bays) {
-      const p = new THREE.Vector3(bay.x, 2.25, bay.z).project(this.camera);
+    for (const bay of this.site.bays) {
+      const p = new THREE.Vector3(bay.x, this.site.key === 'hall' ? 1.25 : 2.25, bay.z).project(this.camera);
       const label = this.shelves.get(bay.id)!.label;
       label.style.transform = `translate(${(p.x + 1) * this.host.clientWidth / 2}px,${(1 - p.y) * this.host.clientHeight / 2}px) translate(-50%, -50%)`;
     }
@@ -159,8 +174,13 @@ export class TwinScene {
       marker.material.emissive.setHex(color);
       marker.material.emissiveIntensity = isSelected ? .9 : .28;
       goods.children.forEach((good, idx) => {
-        good.visible = state !== 'gap' || idx < 6 || idx > 8;
-        good.position.x = state === 'misplaced' && idx === 7 ? .26 : .06;
+        if (this.site.key === 'hall') {
+          good.visible = state !== 'gap' || idx !== 2;
+          good.position.z = state === 'misplaced' && idx === 2 ? -.23 : 0;
+        } else {
+          good.visible = state !== 'gap' || idx < 6 || idx > 8;
+          good.position.x = state === 'misplaced' && idx === 7 ? .26 : .06;
+        }
       });
       label.className = isSelected ? 'selected' : '';
     }
@@ -189,8 +209,8 @@ export class TwinScene {
     if (position && robot) (robot === 'humanoid' ? this.humanoid : this.cart).position.copy(vec(position));
   }
 
-  setPlacement(bay?: typeof bays[number]) {
+  setPlacement(bay?: Bay) {
     this.parcel.visible = !!bay;
-    if (bay) this.parcel.position.set(bay.x + .17, bay.height + .12, bay.z);
+    if (bay) this.parcel.position.set(bay.x + (this.site.key === 'hall' ? .21 : .17), bay.height + .12, bay.z);
   }
 }
