@@ -1,8 +1,34 @@
-# Shelfscan
+<h1 align="center">Shelfscan</h1>
 
-A supermarket world model for testing restock tasks against drone observations. Built for Supabase Builder Day London. See the [hackathon report](HACKATHON.md) for the demo and what is simulated.
+<p align="center">
+  <b>Replay the aisle. Find the gap. See which robot can reach it.</b><br>
+  <sub>Drone observations → digital twin → evidence-linked MuJoCo trials · Supabase Builder Day London</sub>
+</p>
 
-## Run the demo, no keys required
+<p align="center"><a href="https://shelfscan-orpin.vercel.app/"><b>Open the live demo</b></a> · <a href="HACKATHON.md">Hackathon report</a></p>
+
+![Shelfscan's supermarket digital twin, scan evidence, and nightly comparison](docs/readme/overview.jpg)
+
+## ▍The problem
+
+A camera can show that a shelf is empty. It doesn't tell you whether a cart can navigate the aisle or a humanoid can reach the shelf. Shelfscan puts the scan evidence, stock change, and robot verdict in the same workspace so you can inspect the reason, not just the result.
+
+```mermaid
+flowchart LR
+    A["Timed scan replay"] --> B["Select a bay in the digital twin"]
+    B --> C["Evidence and nightly stock diff"]
+    B --> D["Choose humanoid or restock cart"]
+    D --> E["Replay a recorded MuJoCo trial"]
+    E --> F["Verdict and simulator frame"]
+```
+
+## ▍The demo
+
+![A scan replays around the supermarket model in the actual Shelfscan dashboard](docs/readme/demo.gif)
+
+The capture uses the seeded supermarket: its stock observations are simulated and its robot trials are prerecorded. It's not flying a drone or commanding a robot.
+
+## ▍Run it, no keys required
 
 ```sh
 npm ci
