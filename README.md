@@ -1,21 +1,98 @@
-# Shelfscan
+<h1 align="center">Shelfscan</h1>
 
-A supermarket world model for testing restock tasks against drone observations. Built for Supabase Builder Day London. See the [hackathon report](HACKATHON.md) for the demo and what is simulated.
+<p align="center">
+  <b>Replay a drone scan. See what changed. Test a restock in simulation.</b><br/>
+  <sub>A 3D twin for evidence-linked robot trials · built for Supabase Builder Day London.</sub>
+</p>
 
-## Run the demo, no keys required
+<p align="center">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&amp;logo=typescript&amp;logoColor=white"/>
+  <img alt="Vite" src="https://img.shields.io/badge/Vite-646CFF?style=flat-square&amp;logo=vite&amp;logoColor=white"/>
+  <img alt="Three.js" src="https://img.shields.io/badge/Three.js-161F2B?style=flat-square&amp;logo=threedotjs&amp;logoColor=white"/>
+  <img alt="MuJoCo" src="https://img.shields.io/badge/Physics-MuJoCo-0B3D31?style=flat-square"/>
+  <img alt="Supabase" src="https://img.shields.io/badge/Supabase-123F32?style=flat-square&amp;logo=supabase&amp;logoColor=white"/>
+</p>
+
+<p align="center">
+  <img src="docs/assets/hero.svg" width="960" alt="Illustration of the Shelfscan workflow: drone replay, a granola gap, and humanoid versus cart simulation results"/><br/>
+  <sub>Animated illustration of the Event Hall workflow, not drone footage.</sub>
+</p>
+
+<p align="center">
+  <a href="#pipeline">Pipeline</a> ·
+  <a href="#demo">Demo</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#regenerate-the-mujoco-rollouts">Simulation</a> ·
+  <a href="#enable-phone-to-laptop-sync">Cloud sync</a> ·
+  <a href="HACKATHON.md">Hackathon report</a>
+</p>
+
+---
+
+## The problem
+
+A missing item tells you where to restock, not whether a robot can get there or reach it. Shelfscan compares two seeded drone scans in a 3D twin of an event hall or supermarket, then replays recorded MuJoCo trials for a humanoid and a restock cart at the selected target. Each verdict links back to the simulated observation and a simulator checkpoint. Optional DJI footage adds visual evidence; it does not determine stock state or change the simulation verdict.
+
+## Pipeline
+
+```mermaid
+flowchart LR
+    Scan["Seeded scans<br/>Timed JSONL"] --> Diff["Stock diff<br/>Last night vs. tonight"]
+    Diff --> Twin["Three.js twin<br/>Select target + robot"]
+    Twin --> Replay["Replay recorded<br/>MuJoCo trial"]
+    Trials["Offline MuJoCo<br/>Robot trials"] --> Replay
+    Replay --> Evidence["Step verdicts<br/>Scan + simulator frames"]
+
+    classDef source fill:#142a35,stroke:#4d7e87,color:#eef7f7
+    classDef stage fill:#e9f5f1,stroke:#4d7e87,color:#142a35
+    classDef result fill:#93e6cd,stroke:#2f6d60,color:#142a35
+    class Scan,Trials source
+    class Diff,Twin,Replay stage
+    class Evidence result
+```
+
+| Stage | What it does | Where to look |
+| --- | --- | --- |
+| **Observe** | Load timed observations and synthetic evidence frames for each site. | [Event Hall scan](public/hall-current.jsonl) · [Supermarket scan](public/current.jsonl) |
+| **Compare** | Identify changed stock states and highlight targets in the 3D twin. | [Stock model](src/model.ts) · [Three.js scene](src/scene.ts) |
+| **Simulate** | Generate robot trajectories, step verdicts, and checkpoint images offline. | [MuJoCo runner](scripts/mujoco_rollouts.py) · [Recorded trials](src/mujoco-rollouts.json) |
+| **Explain** | Replay the selected trial and show its observation and checkpoint beside each verdict. | [Dashboard](src/main.ts) |
+| **Sync (optional)** | Share replay and robot commands across devices on the same site via Supabase Realtime. | [Session adapter](src/session.ts) · [Database migrations](supabase/migrations) |
+
+## Demo
+
+<p align="center">
+  <img src="docs/assets/event-hall.webp" width="960" alt="Event Hall dashboard showing the simulated granola gap at T-02 in the 3D twin and scan evidence panel"/><br/>
+  <sub>01 · Event Hall in the local app after replaying Tonight and highlighting changes. The stock observations are synthetic.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/assets/cart-rollout.webp" width="960" alt="Restock cart rollout at T-02 showing a failed approach and links to scan and MuJoCo evidence"/><br/>
+  <sub>02 · The local dashboard replaying a recorded MuJoCo verdict: the cart collides on approach at T-02.</sub>
+</p>
+
+## Quick start
+
+Use Node.js 22 (the version used in [CI](.github/workflows/ci.yml)). The local demo needs no API keys, database, drone, or Python backend.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the dashboard at the printed URL (typically http://localhost:5173), or open `/controller` in a second tab. Both default to the three-table **Event Hall**. Use `?site=hall` or `?site=store` on either route to choose the site explicitly. Local mode syncs tabs on the **same origin, browser and site**, not separate devices. The seeded 3D twin uses a JSON layout; each scan is a timed JSONL replay with synthetic evidence.
+1. Open the URL printed by Vite (typically `http://localhost:5173`). Choose **Enter the app** and **Return to seeded twin** to leave the Event Hall layout preview.
+2. Replay **Tonight**, turn on **Highlight changes**, and select **T-02** to see the granola gap. Select **T-03** to see the misplaced tea box.
+3. Under **Robot rollout**, run **Humanoid → T-02**, then **Restock cart → T-02**. In the recorded trials, the humanoid places the parcel and the cart collides on approach. Open **Frame T-02** for the observation and **MuJoCo frame** for the simulator checkpoint.
 
-1. Replay **Tonight** and scrub the timeline. Select a bay on the model or using its button.
-2. Turn on **Highlight changes**. T-02 has a new granola gap; T-03 has a misplaced tea box.
-3. Run **Humanoid → T-02**, then **Restock cart → T-02**. In MuJoCo, the humanoid places the parcel; the cart hits the edge of the modelled approach. Open **Frame T-02** for the scan input and **MuJoCo frame** for a simulator checkpoint.
+Use `?site=store` for the supermarket. Compare both robots at **A3-2** (now empty), or try the cart at **A2-1** for a chassis collision in a narrower aisle. Open `/controller?site=hall` or `/controller?site=store` in a second tab; without Supabase, sync works only on the same origin, browser, and site.
 
-In the supermarket (`?site=store`), **Highlight changes** shows that A3-2 was stocked last night and is now empty. Run **Humanoid → A3-2**, then **Restock cart → A3-2**. The humanoid preset places the parcel; the cart cannot reach that shelf. Open **Frame A3-2** for the scan input and **MuJoCo frame** for a simulator checkpoint. Try **Restock cart → A2-1** for a chassis collision in the narrower aisle.
+```sh
+npm run typecheck
+npm test
+npm run build
+```
+
+---
 
 ## Regenerate the MuJoCo rollouts
 
@@ -86,8 +163,6 @@ The script tries `gemini-flash-latest` first when a Gemini key is set, preferrin
 
 The floor plan and known area are optional for other venues. You can also pass the plan alone. On the Event Hall dashboard, choose **Import layout JSON** and select the resulting file. The model estimates placement and dimensions; it does not reconstruct a mesh or survey the room. Layouts are previews only: they do not change scan evidence, robot verdicts or the database.
 
-## Checks and attribution
-
-`npm run typecheck` · `npm test` · `npm run build`
+## Attribution
 
 The Three.js scene adapts Zak's Sentinel Spatial [integration dashboard](https://github.com/Zakee47/sentinel-spatial/tree/integration/dashboard) (orbit controls, scene and drone primitives, projected labels, recorded replay pattern). [Morpheus](https://github.com/bede-lau/Morpheus) inspired the scan → world model → robot rollout sequence; no Morpheus source or assets were copied.
